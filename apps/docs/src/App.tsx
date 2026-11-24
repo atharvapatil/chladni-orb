@@ -8,34 +8,44 @@ import {
   type ChladniParams,
   type ChladniPlateHandle,
   type DeepPartial,
-  type ParamSchemaEntry,
   type SpectrumSource,
 } from "chladni-orb";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button } from "./components/Button";
-import { InfoIcon } from "./components/InfoIcon";
 import { SegmentedControl } from "./components/SegmentedControl";
-import { Slider } from "./components/Slider";
 import { Steps } from "./components/Steps";
-import { Switch } from "./components/Switch";
 import { renderSampleBuffer } from "./sample";
 import { SITE_PARAMS, THEME_LOOK, initialTheme, simVoice, useTheme } from "./site";
+import { IsoChladni } from "./IsoChladni";
+import { ALL_ENTRIES } from "./docs/content";
 import { loadSpeech } from "./speech";
 import "./styles.css";
 
-const GROUP_ORDER = ["listening", "plate", "studio", "lab", "look", "ink"] as const;
-
-// tune cards lay controls out sliders first, then colours and switches, then
-// segmented choices, so each row of three reads as one kind of thing
-const KIND_ORDER: Record<ParamSchemaEntry["kind"], number> = {
-  number: 0,
-  color: 1,
-  boolean: 2,
-  enum: 3,
-};
+/** The nine knobs worth touching first; the props and the rest live in the docs. */
+const PARAM_INDEX = (
+  [
+    "listening.partials",
+    "listening.decay",
+    "listening.idle",
+    "plate.shape",
+    "plate.drive",
+    "plate.size",
+    "look.look",
+    "look.color",
+    "look.plateColor",
+  ] as const
+).map((path) => ({ name: path, desc: PARAM_SCHEMA[path]!.help }));
 
 // the Questions section is parked for now; flip this to bring it back
 const SHOW_FAQ = false;
+
+// copied by the hero's Copy Prompt button: paste into an agent and it sets up the library
+const AGENT_PROMPT = `Set up chladni-orb in this project.
+
+1. Install chladni-orb with the project's package manager. It needs React 18 or newer and WebGL2. For a non-React project install chladni-orb-core instead and use createChladniPlate(canvas).
+2. Render <ChladniPlate /> and pass a Web Audio AnalyserNode to the analyser prop: a mic via createMicAnalyser(), a call's MediaStream, or a TTS/audio element via createElementAnalyser(el). For a demo without a real source use SimulatedVoice.
+3. Drive the voice-agent states with the state prop: "idle" | "connecting" | "listening" | "talking". Set listening.idle to "relax" so the sand spreads back over the plate when it goes quiet.
+4. Read node_modules/chladni-orb/README.md for the full params, presets and handle methods before writing more code.`;
 
 const FAQ = [
   {
@@ -63,35 +73,6 @@ const FAQ = [
     a: "Yes. SimulatedVoice and AnalyserNodes can be passed to any number of plates; each keeps its own sand. The demos on this page all share one simulated voice.",
   },
 ];
-const GROUP_LABEL: Record<string, string> = {
-  listening: "Listening",
-  plate: "Plate",
-  studio: "Studio",
-  lab: "Lab",
-  look: "Look",
-  ink: "Ink",
-};
-const GROUP_DESC: Record<string, string> = {
-  listening:
-    "How the plate hears: loudness, how many notes, how long they linger, and the silence level.",
-  plate: "The plate itself: outline, size, material, and where it is pushed.",
-  studio: "The simple, fast model: a stretched skin with some stiffness.",
-  lab: "A real plate in real units: thickness, stiffness, material.",
-  look: "How it is drawn: sand and plate colours, lamp, glow, see-through plate.",
-  ink: "Nodal-line rendering used by the ink look.",
-};
-
-function getPath(obj: unknown, path: string): unknown {
-  const [g, k] = path.split(".");
-  return (obj as Record<string, Record<string, unknown>>)[g!]?.[k!];
-}
-
-function setPath(p: DeepPartial<ChladniParams>, path: string, value: unknown): void {
-  const [g, k] = path.split(".");
-  const rec = p as Record<string, Record<string, unknown>>;
-  (rec[g!] ??= {})[k!] = value;
-}
-
 /** JS object-literal source (unquoted keys) for a params patch. */
 function toJs(v: unknown, indent: number, depth = 0): string {
   if (v === null || typeof v !== "object") return JSON.stringify(v);
@@ -138,32 +119,134 @@ const PLATE_STATES = [
   },
 ] as const;
 
-// live-level bands for the side card; Voice is the telephone speech band
-const LEVEL_BANDS = [
-  { key: "bass", label: "Bass", lo: 0, hi: 250, tip: "Under 250 Hz: kicks and low hum." },
-  {
-    key: "lowmid",
-    label: "Low mid",
-    lo: 250,
-    hi: 1000,
-    tip: "250 Hz to 1 kHz: the body of the sound.",
-  },
-  {
-    key: "highmid",
-    label: "High mid",
-    lo: 1000,
-    hi: 4000,
-    tip: "1 to 4 kHz: where speech is clearest.",
-  },
-  { key: "treble", label: "Treble", lo: 4000, hi: 1e9, tip: "Over 4 kHz: hats, hiss, sparkle." },
-  {
-    key: "voice",
+type DemoMode = "voice" | "music";
+
+/** Stage demo presets: plate tuned for the job, plus the inputs it offers. */
+const DEMOS: Record<
+  DemoMode,
+  { label: string; sources: { value: string; label: string }[]; params: DeepPartial<ChladniParams> }
+> = {
+  voice: {
     label: "Voice",
-    lo: 300,
-    hi: 3400,
-    tip: "The telephone band, where speech sits.",
+    sources: [
+      { value: "speech", label: "Speech" },
+      { value: "microphone", label: "Microphone" },
+    ],
+    // thin, slow plate driven off centre — spokes and petals for speech
+    params: {
+      plate: {
+        shape: "circle",
+        drive: "exciter",
+        size: 40,
+        exciterAmount: 0.9,
+        exciterX: 0.35,
+        exciterY: 0.2,
+      },
+      studio: { thickness: 0.4, tension: 300 },
+    },
   },
-] as const;
+  music: {
+    label: "Music",
+    sources: [
+      { value: "sample", label: "Drums" },
+      { value: "microphone", label: "Microphone" },
+    ],
+    // pure membrane, more partials and a faster decay — lively across the band
+    params: {
+      plate: { shape: "circle", size: 25 },
+      studio: { elasticity: 0, tension: 8000 },
+      listening: { idle: "relax", partials: 24, decay: 200, floor: -60 },
+    },
+  },
+};
+
+/** One plate's audio input: which source is chosen, which is live, play/stop. */
+function usePlateSource(initialSel: string) {
+  const [analyser, setAnalyser] = useState<SpectrumSource | AnalyserNode | null>(null);
+  const [sel, setSel] = useState(initialSel);
+  const [active, setActive] = useState<string | null>(null);
+  const stopRef = useRef<(() => void) | null>(null);
+  const genRef = useRef(0);
+
+  const stop = useCallback(() => {
+    genRef.current++;
+    stopRef.current?.();
+    stopRef.current = null;
+    setAnalyser(null);
+    setActive(null);
+  }, []);
+
+  const start = useCallback(
+    async (v: string) => {
+      stop();
+      const gen = genRef.current;
+      if (v === "microphone") {
+        try {
+          const h = await createMicAnalyser();
+          if (genRef.current !== gen) {
+            h.stop();
+            void h.context.close();
+            return;
+          }
+          setAnalyser(h.analyser);
+          setActive("microphone");
+          stopRef.current = () => {
+            h.stop();
+            void h.context.close();
+          };
+        } catch {
+          // mic denied or unavailable — stay stopped
+        }
+        return;
+      }
+      const ctx = new AudioContext();
+      const buffer = v === "sample" ? await renderSampleBuffer() : await loadSpeech(ctx);
+      if (genRef.current !== gen) {
+        void ctx.close();
+        return;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      const a = ctx.createAnalyser();
+      a.fftSize = 8192;
+      a.smoothingTimeConstant = 0.5;
+      src.connect(a);
+      a.connect(ctx.destination);
+      src.start();
+      setAnalyser(a);
+      setActive(v);
+      stopRef.current = () => {
+        src.stop();
+        void ctx.close();
+      };
+    },
+    [stop],
+  );
+
+  const select = useCallback(
+    (v: string) => {
+      setSel(v);
+      if (active !== null && active !== v) void start(v);
+    },
+    [active, start],
+  );
+
+  const toggle = useCallback(() => {
+    if (active !== null) stop();
+    else void start(sel);
+  }, [active, sel, start, stop]);
+
+  return {
+    analyser,
+    active,
+    playing: active !== null,
+    shown: active ?? sel,
+    start,
+    select,
+    toggle,
+  };
+}
 
 export function App() {
   const [theme, toggleTheme] = useTheme();
@@ -171,7 +254,10 @@ export function App() {
     const q = new URLSearchParams(location.search);
     const preset = q.get("preset");
     const base = mergeParams(DEFAULT_PARAMS, SITE_PARAMS);
-    const scene = preset && PRESETS[preset] ? mergeParams(base, PRESETS[preset].params) : base;
+    const scene = mergeParams(
+      base,
+      preset && PRESETS[preset] ? PRESETS[preset].params : DEMOS.voice.params,
+    );
     const themed = mergeParams(scene, THEME_LOOK[initialTheme()]);
     return q.get("model") === "lab" ? mergeParams(themed, { plate: { model: "lab" } }) : themed;
   }, []);
@@ -179,19 +265,16 @@ export function App() {
   const [patch, setPatch] = useState<DeepPartial<ChladniParams>>(() =>
     diffParams(DEFAULT_PARAMS, initial),
   );
-  const [source, setSource] = useState<SpectrumSource | AnalyserNode | null>(null);
-  const [sourceName, setSourceName] = useState("none");
+  const [musicPatch, setMusicPatch] = useState<DeepPartial<ChladniParams>>(DEMOS.music.params);
+  const voiceSrc = usePlateSource("speech");
+  const musicSrc = usePlateSource("sample");
   const [frozen, setFrozen] = useState(false);
-  const [plateSize, setPlateSize] = useState(320);
-  const [plateRadius, setPlateRadius] = useState(6);
-  const [levels, setLevels] = useState<Record<string, number>>({});
-  const [previewAnalyser, setPreviewAnalyser] = useState<AnalyserNode | null>(null);
-  const previewRef = useRef<{ ctx: AudioContext; src: AudioBufferSourceNode | null } | null>(null);
+  const plateSize = 320;
+  const plateRadius = 6;
   const [copied, setCopied] = useState<string | null>(null);
   const [snippetLang, setSnippetLang] = useState<"react" | "vanilla">("react");
-  const [status, setStatus] = useState("warming up");
-  const plateRef = useRef<ChladniPlateHandle | null>(null);
-  const stopRef = useRef<(() => void) | null>(null);
+  const voicePlateRef = useRef<ChladniPlateHandle | null>(null);
+  const musicPlateRef = useRef<ChladniPlateHandle | null>(null);
 
   const applyPatch = useCallback((p: DeepPartial<ChladniParams>) => {
     setPatch((prev) => {
@@ -205,6 +288,8 @@ export function App() {
       return next;
     });
     setParams((prev) => mergeParams(prev, p));
+    // colour/look changes hit both plates
+    if (p.look) setMusicPatch((prev) => ({ ...prev, look: { ...prev.look, ...p.look } }));
   }, []);
 
   // keep the plate in tune with the page theme (Tune panel still overrides)
@@ -233,145 +318,11 @@ export function App() {
     [loadParams],
   );
 
-  const idle = source === null && !frozen;
-  const idleRef = useRef(idle);
-  idleRef.current = idle;
-  useEffect(() => {
-    if (!idle) return;
-    setLevels({});
-    setStatus("idle · no voice, sand relaxed");
-  }, [idle]);
-
-  // status line follows partials each ~250 ms
-  useEffect(() => {
-    const id = setInterval(() => {
-      const p = plateRef.current;
-      if (!p || idleRef.current) return;
-      const n = p.partials.length;
-      const lv: Record<string, number> = {};
-      for (const b of LEVEL_BANDS) {
-        let m = 0;
-        for (const x of p.partials) if (x.freq >= b.lo && x.freq < b.hi && x.amp > m) m = x.amp;
-        lv[b.key] = m;
-      }
-      setLevels(lv);
-      const list = p.partials
-        .slice(0, 6)
-        .map((x) => `${x.freq.toFixed(0)}`)
-        .join(", ");
-      setStatus(
-        p.supported
-          ? p.level.solving
-            ? "lab · solving…"
-            : p.level.tremor > 0.5
-              ? "listening · trembling"
-              : n > 0
-                ? `listening · ${n} partial${n === 1 ? "" : "s"} (${list}${n > 6 ? "…" : ""} Hz)`
-                : "listening · silence"
-          : "WebGL2 unavailable, showing a static plate",
-      );
-    }, 250);
-    return () => clearInterval(id);
-  }, []);
-
-  const stopSource = useCallback(() => {
-    stopRef.current?.();
-    stopRef.current = null;
-    setSource(null);
-    setSourceName("none");
-  }, []);
-
-  const togglePreview = useCallback(async () => {
-    if (previewRef.current) {
-      previewRef.current.src?.stop();
-      void previewRef.current.ctx.close();
-      previewRef.current = null;
-      setPreviewAnalyser(null);
-      return;
-    }
-    const ctx = new AudioContext();
-    previewRef.current = { ctx, src: null };
-    const buffer = await loadSpeech(ctx);
-    if (previewRef.current?.ctx !== ctx) {
-      void ctx.close();
-      return;
-    }
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.loop = true;
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 8192;
-    analyser.smoothingTimeConstant = 0.5;
-    src.connect(analyser);
-    analyser.connect(ctx.destination);
-    src.start();
-    previewRef.current.src = src;
-    setPreviewAnalyser(analyser);
-  }, []);
-
-  const pickSim = useCallback(async () => {
-    stopSource();
-    const ctx = new AudioContext();
-    setSourceName("speech");
-    const buffer = await loadSpeech(ctx);
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.loop = true;
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 8192;
-    analyser.smoothingTimeConstant = 0.5;
-    src.connect(analyser);
-    analyser.connect(ctx.destination);
-    src.start();
-    setSource(analyser);
-    setSourceName("speech");
-    stopRef.current = () => {
-      src.stop();
-      void ctx.close();
-    };
-  }, [stopSource]);
-
-  const pickMic = useCallback(async () => {
-    stopSource();
-    try {
-      const h = await createMicAnalyser();
-      setSource(h.analyser);
-      setSourceName("microphone");
-      stopRef.current = () => {
-        h.stop();
-        void h.context.close();
-      };
-    } catch (e) {
-      setSourceName(`mic unavailable: ${String(e)}`);
-    }
-  }, [stopSource]);
-
-  const pickSample = useCallback(async () => {
-    stopSource();
-    const ctx = new AudioContext();
-    const buffer = await renderSampleBuffer();
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.loop = true;
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 8192;
-    analyser.smoothingTimeConstant = 0.5;
-    src.connect(analyser);
-    analyser.connect(ctx.destination);
-    src.start();
-    setSource(analyser);
-    setSourceName("sample");
-    stopRef.current = () => {
-      src.stop();
-      void ctx.close();
-    };
-  }, [stopSource]);
-
   // ?source=sim boots straight into a source (for screenshots)
   useEffect(() => {
-    const src = new URLSearchParams(location.search).get("source");
-    if (src === "sim") pickSim();
-  }, [pickSim]);
+    const s = new URLSearchParams(location.search).get("source");
+    if (s === "sim") void voiceSrc.start("speech");
+  }, [voiceSrc.start]);
 
   // what the stage controls set (shape, look and colours) follows down to
   // the demo and state plates so they stay instances of the same plate
@@ -416,7 +367,7 @@ export function App() {
     setTimeout(() => setCopied((c) => (c === key ? null : c)), 1500);
   }, []);
 
-  // the quick-start snippet follows the stage + Tune panel: whatever differs
+  // the quick-start snippet follows the stage and presets: whatever differs
   // from the defaults (ignoring the page theme's palette) becomes `params`
   const tunedPatch = useMemo(
     () => diffParams(mergeParams(DEFAULT_PARAMS, THEME_LOOK[theme]), params),
@@ -425,7 +376,8 @@ export function App() {
   const snippet = useMemo(() => {
     const p = toJs(tunedPatch, 2);
     const hasParams = p !== "{}";
-    const kind = sourceName === "sample" || sourceName === "speech" ? sourceName : "microphone";
+    const live = voiceSrc.active ?? musicSrc.active;
+    const kind = live === "sample" || live === "speech" ? live : "microphone";
     const [sourceLine, analyserExpr] = {
       microphone: [
         "const mic = await createMicAnalyser(); // or any AnalyserNode, see step 2",
@@ -460,19 +412,7 @@ ${sourceLine}
 ${sourceLine}
 const plate = createChladniPlate(document.querySelector("canvas")${hasParams ? `, {\n  params: ${p.replace(/\n/g, "\n  ")},\n}` : ""});
 plate.setAnalyser(${analyserExpr});`;
-  }, [tunedPatch, snippetLang, sourceName, plateSize]);
-
-  const groups = useMemo(() => {
-    const g: Record<string, [string, ParamSchemaEntry][]> = {};
-    for (const [path, entry] of Object.entries(PARAM_SCHEMA)) {
-      const key = path.split(".")[0]!;
-      if (key === "lab" && params.plate.model !== "lab") continue;
-      if (key === "ink" && params.look.look !== "ink") continue;
-      if (key === "studio" && params.plate.model === "lab") continue;
-      (g[key] ??= []).push([path, entry]);
-    }
-    return GROUP_ORDER.filter((k) => g[k]).map((k) => [k, g[k]!] as const);
-  }, [params.plate.model, params.look.look]);
+  }, [tunedPatch, snippetLang, voiceSrc.active, musicSrc.active, plateSize]);
 
   const demos = [
     {
@@ -507,7 +447,7 @@ plate.setAnalyser(${analyserExpr});`;
           <a href="#use">Quick start</a>
           <a href="#states">States</a>
           <a href="#presets">Presets</a>
-          <a href="#tune">Tune</a>
+          <a href="#tune">Params</a>
           <a href="#/docs">Docs</a>
           {SHOW_FAQ && <a href="#faq">FAQ</a>}
         </nav>
@@ -539,12 +479,9 @@ plate.setAnalyser(${analyserExpr});`;
             <a className="btn primary" href="#use">
               Quick start →
             </a>
-            <span className="install">
-              <span>$</span>npm i chladni-orb
-              <Button onClick={() => void copyText("npm i chladni-orb", "install")}>
-                {copied === "install" ? "Copied" : "Copy"}
-              </Button>
-            </span>
+            <Button onClick={() => void copyText(AGENT_PROMPT, "prompt")}>
+              {copied === "prompt" ? "Copied" : "Copy Prompt"}
+            </Button>
             <a className="btn" href="https://github.com/atharvapatil/chladni-orb">
               GitHub
             </a>
@@ -560,112 +497,64 @@ plate.setAnalyser(${analyserExpr});`;
             } as CSSProperties
           }
         >
-          <div className="stage">
-            <ChladniPlate
-              params={patch}
-              analyser={source}
-              frozen={frozen}
-              onReady={(p) => {
-                plateRef.current = p;
-              }}
-            />
-            <p className="stage-cap">
-              {params.look.look} · {params.plate.shape}
-              {params.plate.aspect !== 1 ? ` ×${params.plate.aspect}` : ""}
-            </p>
+          <div className="stage-plates">
+            <div className="plate-pane">
+              <span className="plate-pane-title">Voice</span>
+              <div className="stage">
+                <ChladniPlate
+                  params={patch}
+                  analyser={voiceSrc.analyser}
+                  frozen={frozen}
+                  onReady={(p) => {
+                    voicePlateRef.current = p;
+                  }}
+                />
+              </div>
+              <div className="pane-row">
+                <SegmentedControl
+                  ariaLabel="Voice input"
+                  options={DEMOS.voice.sources}
+                  value={voiceSrc.shown}
+                  onChange={voiceSrc.select}
+                />
+                <Button
+                  variant={voiceSrc.playing ? "primary" : "default"}
+                  onClick={voiceSrc.toggle}
+                >
+                  {voiceSrc.playing ? "■ Stop" : "▶ Play"}
+                </Button>
+              </div>
+            </div>
+            <div className="plate-pane">
+              <span className="plate-pane-title">Music</span>
+              <div className="stage">
+                <ChladniPlate
+                  params={musicPatch}
+                  analyser={musicSrc.analyser}
+                  frozen={frozen}
+                  onReady={(p) => {
+                    musicPlateRef.current = p;
+                  }}
+                />
+              </div>
+              <div className="pane-row">
+                <SegmentedControl
+                  ariaLabel="Music input"
+                  options={DEMOS.music.sources}
+                  value={musicSrc.shown}
+                  onChange={musicSrc.select}
+                />
+                <Button
+                  variant={musicSrc.playing ? "primary" : "default"}
+                  onClick={musicSrc.toggle}
+                >
+                  {musicSrc.playing ? "■ Stop" : "▶ Play"}
+                </Button>
+              </div>
+            </div>
           </div>
 
           <div className="stage-row">
-            <div className="segctl">
-              <span>Voice</span>
-              <SegmentedControl
-                ariaLabel="Voice source"
-                options={[
-                  { value: "none", label: "Off" },
-                  { value: "sample", label: "Drums" },
-                  { value: "speech", label: "Speech" },
-                  { value: "microphone", label: "Microphone" },
-                ]}
-                value={
-                  ["none", "sample", "speech", "microphone"].includes(sourceName)
-                    ? sourceName
-                    : "none"
-                }
-                onChange={(v) => {
-                  if (v === "none") stopSource();
-                  else if (v === "sample") void pickSample();
-                  else if (v === "microphone") void pickMic();
-                  else void pickSim();
-                }}
-              />
-            </div>
-            <span className="row-actions">
-              <Button onClick={() => plateRef.current?.resetSand()}>Reset sand</Button>
-              <Button variant={frozen ? "primary" : "default"} onClick={() => setFrozen((f) => !f)}>
-                {frozen ? "Unfreeze" : "Freeze"}
-              </Button>
-            </span>
-          </div>
-
-          <div className="stage-grid">
-            <div className="segctl">
-              <span>Shape</span>
-              <SegmentedControl
-                ariaLabel="Plate shape"
-                options={["circle", "square", "diamond"]}
-                value={params.plate.shape}
-                onChange={(s) =>
-                  applyPatch({
-                    plate: {
-                      shape: s,
-                      rotation: s === "circle" ? params.plate.rotation : 0,
-                      ...(s === "diamond" ? { aspect: 1 } : {}),
-                    },
-                  })
-                }
-              />
-            </div>
-            <div className="segctl">
-              <span>Look</span>
-              <SegmentedControl
-                ariaLabel="Plate look"
-                options={["textured", "classic", "ink"]}
-                value={params.look.look}
-                onChange={(l) => applyPatch({ look: { look: l } })}
-              />
-            </div>
-            <div className="segctl">
-              <span>Size</span>
-              <label className="minislider">
-                <Slider
-                  ariaLabel="Plate size"
-                  min={128}
-                  max={320}
-                  step={1}
-                  value={plateSize}
-                  onChange={setPlateSize}
-                  width={110}
-                />
-                {plateSize}px
-              </label>
-            </div>
-            {params.plate.shape === "square" && params.plate.rotation % 90 === 0 && (
-              <div className="segctl">
-                <span>Radius</span>
-                <label className="minislider">
-                  <Slider
-                    ariaLabel="Plate corner radius"
-                    min={0}
-                    max={32}
-                    step={1}
-                    value={plateRadius}
-                    onChange={setPlateRadius}
-                    width={110}
-                  />
-                  {plateRadius}px
-                </label>
-              </div>
-            )}
             <div className="segctl">
               <span>Colours</span>
               <span className="pickers">
@@ -687,16 +576,28 @@ plate.setAnalyser(${analyserExpr});`;
                 </label>
               </span>
             </div>
+            <span className="row-actions">
+              <Button
+                onClick={() => {
+                  voicePlateRef.current?.resetSand();
+                  musicPlateRef.current?.resetSand();
+                }}
+              >
+                Reset sand
+              </Button>
+              <Button variant={frozen ? "primary" : "default"} onClick={() => setFrozen((f) => !f)}>
+                {frozen ? "Unfreeze" : "Freeze"}
+              </Button>
+            </span>
           </div>
-          <div className="status">{status}</div>
         </section>
 
         <h2 id="use" className="sec">
           Quick start
         </h2>
         <p className="sec-sub">
-          Three steps. The code in the last step is live: set up the plate on the stage above, or in
-          Tune below, and the code updates to match. Copy it and you are done.
+          Three steps. The code in the last step is live: set up the plate on the stage above and
+          the code updates to match. Copy it and you are done.
         </p>
         <Steps
           steps={[
@@ -751,7 +652,7 @@ node.smoothingTimeConstant = 0.5;`}</code>
             },
             {
               title: "Render it",
-              summary: "Live code: it follows the stage and Tune. Copy and paste.",
+              summary: "Live code: it follows the stage and presets. Copy and paste.",
               action: (
                 <Button onClick={() => void copyText(snippet, "snippet")}>
                   {copied === "snippet" ? "Copied" : "Copy code"}
@@ -772,7 +673,7 @@ node.smoothingTimeConstant = 0.5;`}</code>
                     />
                     <span className="live">
                       <i />
-                      live, follows the stage and Tune
+                      live, follows the stage and presets
                     </span>
                   </div>
                   <pre>
@@ -805,7 +706,6 @@ node.smoothingTimeConstant = 0.5;`}</code>
               <figcaption>
                 <b>{s.name}</b>
                 {s.cap}
-                <span className="state-tag">{`<ChladniPlate state="${s.id}" />`}</span>
               </figcaption>
             </figure>
           ))}
@@ -836,106 +736,59 @@ node.smoothingTimeConstant = 0.5;`}</code>
           ))}
         </div>
 
-        <div className="sec-head">
-          <h2 id="tune" className="sec">
-            Tune every parameter
-          </h2>
-          <div className="sec-side">
-            <div className="tune-actions">
-              <Button
-                onClick={() => {
-                  loadParams({});
-                  plateRef.current?.resetSand();
-                }}
-              >
-                Reset
-              </Button>
-              <Button onClick={() => void copyText(JSON.stringify(tunedPatch, null, 2), "json")}>
-                {copied === "json" ? "Copied" : "Copy JSON"}
-              </Button>
-            </div>
-          </div>
-        </div>
-        <div className="tune-layout">
-          <div className="tune-groups">
-            {groups.map(([g, entries]) => (
-              <div className="gcard" key={g}>
-                <div className="ghead">
-                  <b>{GROUP_LABEL[g] ?? g}</b>
-                  <p>{GROUP_DESC[g]}</p>
-                </div>
-                <div className="gbody">
-                  {[...entries]
-                    .sort((a, b) => KIND_ORDER[a[1].kind] - KIND_ORDER[b[1].kind])
-                    .map(([path, entry]) => (
-                      <Control
-                        key={path}
-                        entry={entry}
-                        value={getPath(params, path)}
-                        onChange={(v) => {
-                          const p: DeepPartial<ChladniParams> = {};
-                          setPath(p, path, v);
-                          applyPatch(p);
-                        }}
-                      />
-                    ))}
-                </div>
-              </div>
-            ))}
-          </div>
-          <aside className="side">
-            <div className="pcard">
-              <div className="pcard-head">
-                <b>Preview</b>
-                <Button
-                  variant={previewAnalyser ? "primary" : "default"}
-                  onClick={() => void togglePreview()}
-                >
-                  {previewAnalyser ? "Stop" : "▶ Play"}
-                </Button>
-              </div>
-              <p className="pstatus">Mirrors the stage: palette, shape, state and voice.</p>
-              <div className="pstage">
-                <ChladniPlate params={patch} analyser={previewAnalyser} />
-              </div>
-            </div>
-            <div className="pcard">
-              <b>
-                Live levels{" "}
-                <span className="tip" data-tip="Loudest partial in each band, right now.">
-                  <InfoIcon />
-                </span>
-              </b>
-              {LEVEL_BANDS.map((b) => {
-                const v = levels[b.key] ?? 0;
-                return (
-                  <div className="lvl" key={b.key}>
-                    <span className="lvl-n">
-                      {b.label}{" "}
-                      <span className="tip" data-tip={b.tip}>
-                        <InfoIcon />
-                      </span>
-                    </span>
-                    <span className="lvl-bar">
-                      <i style={{ width: `${Math.min(100, v * 100)}%` }} />
-                    </span>
-                    <span className="lvl-v">{v.toFixed(2)}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </aside>
-        </div>
-
-        <h2 id="props" className="sec">
-          Every prop, explained
+        <h2 id="how" className="sec">
+          How does it work?
         </h2>
         <p className="sec-sub">
-          Every prop and setting, with a live plate you can play with and code you can copy.
+          A Chladni plate is the oldest way to see sound: Ernst Chladni was drawing figures with a
+          violin bow and a handful of sand in the 1780s.
         </p>
-        <a className="btn primary" href="#/docs">
-          Open the docs →
-        </a>
+        <div className="howit">
+          <IsoChladni />
+          <div className="howit-copy">
+            <p>
+              <b>Sound drives the plate.</b> A tone, or a voice, shakes a metal plate through a
+              driver — a speaker coil, or Chladni's bow on the rim.
+            </p>
+            <p>
+              <b>The plate only rings at its resonances.</b> Each one is a standing wave: regions
+              that swing hard, called antinodes, separated by lines that stay perfectly still,
+              called nodes.
+            </p>
+            <p>
+              <b>Sand maps the standing wave.</b> Grains get thrown off the moving antinodes and
+              come to rest on the still nodal lines — so the figure you see is a picture of which
+              mode is ringing.
+            </p>
+            <p>
+              <b>A voice works the same way.</b> Its strongest notes each wake a mode, and the
+              figure is their blend. That blend is what this library draws.
+            </p>
+          </div>
+        </div>
+
+        <h2 id="tune" className="sec">
+          Key parameters
+        </h2>
+        <p className="sec-sub">
+          The nine knobs worth touching first, covering the three jobs: how the plate hears, how it
+          moves, how it is drawn.
+        </p>
+        <div className="param-index">
+          <ol className="pi-grid">
+            {PARAM_INDEX.map((it, i) => (
+              <li className="pi" key={it.name}>
+                <span className="pi-num">{String(i + 1).padStart(2, "0")}</span>
+                <code>{it.name}</code>
+                <p>{it.desc}</p>
+              </li>
+            ))}
+          </ol>
+          <p className="pi-foot">
+            Plus {ALL_ENTRIES.length - PARAM_INDEX.length} more props and parameters — every one has
+            a live playground and a copyable example <a href="#/docs">in the docs →</a>
+          </p>
+        </div>
 
         {SHOW_FAQ && (
           <>
@@ -987,87 +840,4 @@ node.smoothingTimeConstant = 0.5;`}</code>
       </footer>
     </>
   );
-}
-
-function Control({
-  entry,
-  value,
-  onChange,
-}: {
-  entry: ParamSchemaEntry;
-  value: unknown;
-  onChange: (v: unknown) => void;
-}) {
-  const label = (
-    <span className="ctl-label">
-      {entry.label}{" "}
-      <span className="tip" data-tip={entry.help}>
-        <InfoIcon />
-      </span>
-    </span>
-  );
-  if (entry.kind === "number") {
-    const v = typeof value === "number" ? value : (entry.min ?? 0);
-    const digits = entry.step !== undefined && entry.step < 1 ? 2 : 0;
-    return (
-      <label className="ctl" title={entry.help}>
-        <span className="row">
-          {label}
-          <span className="val">
-            {v.toFixed(digits)}
-            {entry.unit ? ` ${entry.unit}` : ""}
-          </span>
-        </span>
-        <Slider
-          ariaLabel={entry.label}
-          min={entry.min ?? 0}
-          max={entry.max ?? 1}
-          step={entry.step ?? 1}
-          value={v}
-          onChange={onChange}
-        />
-      </label>
-    );
-  }
-  if (entry.kind === "enum") {
-    return (
-      <label className="ctl" title={entry.help}>
-        <span className="row">{label}</span>
-        <SegmentedControl
-          ariaLabel={entry.label}
-          size="small"
-          options={entry.options!.map((o) => ({
-            value: o,
-            label: o.charAt(0).toUpperCase() + o.slice(1),
-          }))}
-          value={String(value)}
-          onChange={onChange}
-        />
-      </label>
-    );
-  }
-  if (entry.kind === "boolean") {
-    return (
-      <label className="ctl" title={entry.help}>
-        <span className="row">{label}</span>
-        <Switch checked={Boolean(value)} onChange={onChange} ariaLabel={entry.label} />
-      </label>
-    );
-  }
-  if (entry.kind === "color") {
-    const hex = typeof value === "string" ? value : "#f3ead8";
-    return (
-      <label className="ctl" title={entry.help}>
-        <span className="row">
-          {label}
-          <span className="val">{hex.toUpperCase()}</span>
-        </span>
-        <span className="ctl-swatch">
-          <input type="color" value={hex} onChange={(e) => onChange(e.target.value)} />
-          <span>{entry.label === "Color" ? "Sand" : entry.label.replace(/ colou?r$/i, "")}</span>
-        </span>
-      </label>
-    );
-  }
-  return null;
 }

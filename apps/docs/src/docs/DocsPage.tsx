@@ -31,7 +31,7 @@ const STATES: { value: AgentState; label: string }[] = [
 ];
 
 function useSelected(hash: string) {
-  const id = decodeURIComponent(hash.replace(/^#\/docs\/?/, ""));
+  const id = decodeURIComponent(hash.replace(/^#\/docs\/?/, "")).split("&")[0]!;
   const guide = id.startsWith("guide/") ? findGuide(id.slice(6)) : null;
   const found = findEntry(id) ?? findEntry(DEFAULT_ID)!;
   return { ...found, guide };
@@ -249,6 +249,7 @@ export function DocsPage({ hash }: { hash: string }) {
   const [lang, setLang] = useState<"react" | "vanilla">("react");
   const [copied, setCopied] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const [query, setQuery] = useState("");
 
   const value = entry.id in values ? values[entry.id] : entry.initial;
   const built = useMemo(() => build(values), [values]);
@@ -315,6 +316,25 @@ export function DocsPage({ hash }: { hash: string }) {
     ...built.touched,
   ];
 
+  const q = query.trim().toLowerCase();
+  const hit = (s: string) => s.toLowerCase().includes(q);
+  const navGuides = GUIDES.filter((g) => !q || hit(g.title));
+  const navGroups = DOC_GROUPS.map((g) => ({
+    ...g,
+    entries: g.entries.filter((e) => !q || hit(e.name) || hit(e.id)),
+  })).filter((g) => g.entries.length > 0);
+
+  const toc = guide
+    ? []
+    : [
+        ...(entry.control.kind !== "none" ? [{ id: "try-it", label: "Try it" }] : []),
+        { id: "accepts", label: "Accepts" },
+        { id: "default", label: "Default" },
+        ...(entry.tip ? [{ id: "note", label: "Note" }] : []),
+        ...(entry.example ? [{ id: "in-code", label: "In code" }] : []),
+      ];
+  const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ block: "start" });
+
   return (
     <div className="docs">
       <header className="docs-top">
@@ -325,6 +345,13 @@ export function DocsPage({ hash }: { hash: string }) {
         <button className="docs-menu" onClick={() => setNavOpen((o) => !o)} aria-label="Menu">
           ☰
         </button>
+        <input
+          className="docs-search"
+          placeholder="Search the docs"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+        />
         <div className="nav-right">
           <a href="#use">Quick start</a>
           <a href="https://github.com/atharvapatil/chladni-orb">GitHub</a>
@@ -339,22 +366,30 @@ export function DocsPage({ hash }: { hash: string }) {
 
       <div className="docs-body">
         <nav className={`docs-nav${navOpen ? " open" : ""}`}>
-          <div className="nav-group is-open">
-            <span className="nav-title">Getting started</span>
-            <div className="nav-items">
-              {GUIDES.map((g) => (
-                <a
-                  key={g.id}
-                  href={`#/docs/guide/${g.id}`}
-                  className={guide?.id === g.id ? "is-active" : ""}
-                >
-                  {g.title}
-                </a>
-              ))}
+          {navGuides.length > 0 && (
+            <div className="nav-group is-open">
+              <span className="nav-title">Getting started</span>
+              <div className="nav-items">
+                {navGuides.map((g) => (
+                  <a
+                    key={g.id}
+                    href={`#/docs/guide/${g.id}`}
+                    className={guide?.id === g.id ? "is-active" : ""}
+                  >
+                    {g.title}
+                  </a>
+                ))}
+              </div>
             </div>
-          </div>
-          {DOC_GROUPS.map((g) => (
-            <div key={g.id} className={`nav-group${!guide && g.id === group.id ? " is-open" : ""}`}>
+          )}
+          {q && navGuides.length + navGroups.length === 0 && (
+            <p className="nav-none">Nothing matches.</p>
+          )}
+          {navGroups.map((g) => (
+            <div
+              key={g.id}
+              className={`nav-group${q || (!guide && g.id === group.id) ? " is-open" : ""}`}
+            >
               <a className="nav-title" href={`#/docs/${g.entries[0]!.id}`}>
                 {g.label}
               </a>
@@ -393,7 +428,7 @@ export function DocsPage({ hash }: { hash: string }) {
               ))}
 
               {entry.control.kind !== "none" && (
-                <section className="try-section">
+                <section className="try-section" id="try-it">
                   <h3>Try it</h3>
                   <div className="detail-control">
                     <ValueControl control={entry.control} value={value} onChange={setValue} />
@@ -401,17 +436,17 @@ export function DocsPage({ hash }: { hash: string }) {
                 </section>
               )}
 
-              <h3>Accepts</h3>
+              <h3 id="accepts">Accepts</h3>
               <p>
                 <code>{entry.accepts}</code>
               </p>
 
-              <h3>Default</h3>
+              <h3 id="default">Default</h3>
               <p>
                 <code>{entry.def}</code>
               </p>
               {entry.tip && (
-                <div className="detail-tip">
+                <div className="detail-tip" id="note">
                   <span>Note</span>
                   <p>{entry.tip}</p>
                 </div>
@@ -419,7 +454,7 @@ export function DocsPage({ hash }: { hash: string }) {
 
               {entry.example && (
                 <>
-                  <h3>In code</h3>
+                  <h3 id="in-code">In code</h3>
                   <pre>
                     <code>{entry.example}</code>
                   </pre>
@@ -435,6 +470,16 @@ export function DocsPage({ hash }: { hash: string }) {
         </main>
 
         <aside className="docs-orb">
+          {toc.length > 0 && (
+            <nav className="orb-toc">
+              <span className="orb-toc-title">On this page</span>
+              {toc.map((t) => (
+                <button key={t.id} onClick={() => scrollTo(t.id)}>
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+          )}
           <div className="orb-state">
             <SegmentedControl
               ariaLabel="Agent state"
