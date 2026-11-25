@@ -449,6 +449,7 @@ plate.setAnalyser(${analyserExpr});`;
           <a href="#presets">Presets</a>
           <a href="#tune">Params</a>
           <a href="#/docs">Docs</a>
+          <a href="#/demo">Demo</a>
           {SHOW_FAQ && <a href="#faq">FAQ</a>}
         </nav>
         <div className="nav-right">
@@ -834,7 +835,7 @@ node.smoothingTimeConstant = 0.5;`}</code>
       <footer>
         <span>chladni · MIT</span>
         <span>
-          <a href="#use">Quick start</a> · <a href="#/docs">Docs</a> ·{" "}
+          <a href="#use">Quick start</a> · <a href="#/docs">Docs</a> · <a href="#/demo">Demo</a> ·{" "}
           <a href="https://github.com/atharvapatil/chladni-orb">GitHub</a>
         </span>
       </footer>

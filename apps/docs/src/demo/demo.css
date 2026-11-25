@@ -1,0 +1,81 @@
+/* ---------- demo page: full-viewport 3D plate ---------- */
+
+.demo {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.demo .nav {
+  flex: none;
+}
+
+.demo-stage {
+  position: fixed;
+  inset: 57px 0 0 0;
+}
+
+.demo-stage canvas {
+  display: block;
+}
+
+.demo-hint {
+  position: fixed;
+  top: 72px;
+  left: 20px;
+  z-index: 10;
+  max-width: 300px;
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.demo-readout {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--secondary);
+}
+
+.demo-unsupported {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 10;
+  padding: 14px 20px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  color: var(--text);
+}
+
+.demo-panel {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  backdrop-filter: blur(10px);
+}
+
+.demo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.demo-mode-hint {
+  color: var(--secondary);
+  font-size: 12px;
+  max-width: 260px;
+  line-height: 1.35;
+}
