@@ -1,20 +1,18 @@
 import {
-  DEFAULT_PARAMS,
-  createChladniPlate,
   createMicAnalyser,
-  mergeParams,
   type ChladniParams,
   type ChladniPlateHandle,
   type DeepPartial,
+  type SpectrumSource,
 } from "chladni-orb";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../components/Button";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { Slider } from "../components/Slider";
 import { renderSampleBuffer } from "../sample";
-import { SITE_PARAMS, simVoice, useTheme } from "../site";
+import { simVoice, useTheme } from "../site";
 import { loadSpeech } from "../speech";
-import { createDemoScene, type DemoScene } from "./scene";
+import { PlateScene } from "./PlateScene";
 import "./demo.css";
 
 type SourceId = "voice" | "speech" | "sample" | "tone" | "microphone";
@@ -39,42 +37,26 @@ const MODES: Record<ModeId, { label: string; hint: string; params: DeepPartial<C
   },
 };
 
-const MATERIALS: Record<MaterialId, { label: string; density: number; elasticity: number }> = {
-  aluminium: { label: "Aluminium", density: 2700, elasticity: 69 },
-  steel: { label: "Steel", density: 7850, elasticity: 200 },
-  brass: { label: "Brass", density: 8500, elasticity: 100 },
-  glass: { label: "Glass", density: 2500, elasticity: 70 },
-};
-
-const DEMO_PARAMS: DeepPartial<ChladniParams> = {
-  look: {
-    look: "textured",
-    color: "#efe6d2",
-    plateAlpha: 0,
-    halo: "none",
-  },
-  plate: { shape: "square", size: 30, exciterX: 0, exciterY: 0, exciterAmount: 0.9 },
-  listening: { idle: "relax" },
-};
+const MATERIALS: { value: MaterialId; label: string }[] = [
+  { value: "aluminium", label: "Aluminium" },
+  { value: "steel", label: "Steel" },
+  { value: "brass", label: "Brass" },
+  { value: "glass", label: "Glass" },
+];
 
 export function DemoPage() {
   const [theme, toggleTheme] = useTheme();
-  const containerRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<ChladniPlateHandle | null>(null);
-  const sceneRef = useRef<DemoScene | null>(null);
   const [supported, setSupported] = useState(true);
 
+  const [analyser, setAnalyser] = useState<SpectrumSource | AnalyserNode | null>(null);
   const [source, setSource] = useState<SourceId>("voice");
-  // the engine boots with simVoice, so it is already "playing"
   const [playing, setPlaying] = useState(false);
   const [toneHz, setToneHz] = useState(220);
   const [shape, setShape] = useState<ShapeId>("square");
   const [sizeCm, setSizeCm] = useState(30);
   const [material, setMaterial] = useState<MaterialId>("aluminium");
   const [mode, setMode] = useState<ModeId>("orb");
-  const shapeRef = useRef<ShapeId>("square");
-  const sizeRef = useRef(30);
-  const materialRef = useRef<MaterialId>("aluminium");
   const [readout, setReadout] = useState<{ hz: number | null; energy: number }>({
     hz: null,
     energy: 0,
@@ -85,44 +67,11 @@ export function DemoPage() {
   const genRef = useRef(0);
   const toneRef = useRef<{ ctx: AudioContext; osc: OscillatorNode } | null>(null);
 
-  // ---------- engine + scene ----------
+  // ~10 Hz readout of the dominant partial + energy
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = 1024;
-    canvas.height = 1024;
-    canvas.style.cssText =
-      "position:fixed;left:0;top:0;width:1024px;height:1024px;opacity:0;pointer-events:none";
-    document.body.appendChild(canvas);
-    const params = mergeParams(mergeParams(DEFAULT_PARAMS, SITE_PARAMS), DEMO_PARAMS);
-    const handle = createChladniPlate(canvas, {
-      params,
-      analyser: null,
-      state: "talking",
-      pixelRatio: 1,
-      particleTexSize: 512,
-    });
-    handleRef.current = handle;
-    if (!handle.supported) {
-      setSupported(false);
-      return () => {
-        handle.destroy();
-        canvas.remove();
-      };
-    }
-    setSupported(true);
-    const scene = createDemoScene(container, {
-      sandCanvas: canvas,
-      getLevel: () => handle.level,
-      onPlateClick: () => handle.resetSand(),
-      onExciterDrag: (x, y) =>
-        handle.setParams({ plate: { exciterX: x, exciterY: y, exciterAmount: 0.9 } }),
-    });
-    sceneRef.current = scene;
-    scene.setMaterial(materialRef.current);
-    // ~10 Hz readout of the dominant partial + energy
     const id = setInterval(() => {
+      const handle = handleRef.current;
+      if (!handle) return;
       const p = handle.partials[0];
       const e = handle.level.energy;
       setReadout((r) =>
@@ -131,60 +80,23 @@ export function DemoPage() {
           : { hz: p ? Math.round(p.freq) : null, energy: e },
       );
     }, 100);
-    return () => {
-      clearInterval(id);
-      scene.dispose();
-      sceneRef.current = null;
-      handle.destroy();
-      handleRef.current = null;
-      canvas.remove();
-    };
-  }, []);
-
-  // ---------- plate params ----------
-  const applyShape = useCallback((s: ShapeId) => {
-    shapeRef.current = s;
-    setShape(s);
-    handleRef.current?.setParams({ plate: { shape: s } });
-    sceneRef.current?.setShape(s, sizeRef.current);
-  }, []);
-  const applySize = useCallback((cm: number) => {
-    sizeRef.current = cm;
-    setSizeCm(cm);
-    handleRef.current?.setParams({ plate: { size: cm } });
-    sceneRef.current?.setShape(shapeRef.current, cm);
-  }, []);
-  const applyMode = useCallback((m: ModeId) => {
-    setMode(m);
-    handleRef.current?.setParams(MODES[m].params);
-    sceneRef.current?.setIdleMotion(m === "orb");
-  }, []);
-  const applyMaterial = useCallback((m: MaterialId) => {
-    materialRef.current = m;
-    setMaterial(m);
-    const { density, elasticity } = MATERIALS[m];
-    handleRef.current?.setParams({ plate: { density }, studio: { elasticity } });
-    sceneRef.current?.setMaterial(m);
+    return () => clearInterval(id);
   }, []);
 
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     const sh = q.get("shape");
-    if (sh === "square" || sh === "diamond" || sh === "circle") applyShape(sh);
+    if (sh === "square" || sh === "diamond" || sh === "circle") setShape(sh);
     const md = q.get("mode");
-    if (md === "orb" || md === "realistic") applyMode(md);
+    if (md === "orb" || md === "realistic") setMode(md);
     const m = q.get("material");
-    if (m === "steel" || m === "brass" || m === "glass" || m === "aluminium") applyMaterial(m);
+    if (m === "steel" || m === "brass" || m === "glass" || m === "aluminium") setMaterial(m);
     if (q.get("source") === "tone") {
       setToneHz(Number(q.get("hz")) || 220);
       setSource("tone");
       startRef.current("tone");
     }
-  }, [supported, applyShape, applyMaterial, applyMode]);
-
-  useEffect(() => {
-    sceneRef.current?.setTheme(theme);
-  }, [theme, supported]);
+  }, [supported]);
 
   // ---------- audio sources ----------
   const stop = useCallback(() => {
@@ -192,7 +104,7 @@ export function DemoPage() {
     stopRef.current?.();
     stopRef.current = null;
     toneRef.current = null;
-    handleRef.current?.setAnalyser(null);
+    setAnalyser(null);
     setPlaying(false);
   }, []);
 
@@ -200,12 +112,10 @@ export function DemoPage() {
     async (v: SourceId) => {
       stop();
       const gen = genRef.current;
-      const handle = handleRef.current;
-      if (!handle) return;
       if (v === "voice") {
-        handle.setAnalyser(simVoice);
+        setAnalyser(simVoice);
         setPlaying(true);
-        stopRef.current = () => handle.setAnalyser(null);
+        stopRef.current = () => setAnalyser(null);
         return;
       }
       if (v === "microphone") {
@@ -216,7 +126,7 @@ export function DemoPage() {
             void h.context.close();
             return;
           }
-          handle.setAnalyser(h.analyser);
+          setAnalyser(h.analyser);
           setPlaying(true);
           stopRef.current = () => {
             h.stop();
@@ -247,7 +157,7 @@ export function DemoPage() {
           return;
         }
         toneRef.current = { ctx, osc };
-        handle.setAnalyser(a);
+        setAnalyser(a);
         setPlaying(true);
         stopRef.current = () => {
           osc.stop();
@@ -270,7 +180,7 @@ export function DemoPage() {
       src.connect(a);
       a.connect(ctx.destination);
       src.start();
-      handle.setAnalyser(a);
+      setAnalyser(a);
       setPlaying(true);
       stopRef.current = () => {
         src.stop();
@@ -324,7 +234,21 @@ export function DemoPage() {
         </div>
       </header>
 
-      <div ref={containerRef} className="demo-stage" />
+      <div className="demo-stage">
+        <PlateScene
+          analyser={analyser}
+          params={MODES[mode].params}
+          shape={shape}
+          sizeCm={sizeCm}
+          material={material}
+          idleMotion={mode === "orb"}
+          theme={theme}
+          onReady={(h) => {
+            handleRef.current = h;
+          }}
+          onUnsupported={() => setSupported(false)}
+        />
+      </div>
 
       <div className="demo-hint">
         <p>
@@ -349,7 +273,7 @@ export function DemoPage() {
               label: MODES[m].label,
             }))}
             value={mode}
-            onChange={applyMode}
+            onChange={setMode}
           />
           <span className="demo-mode-hint">{MODES[mode].hint}</span>
         </div>
@@ -389,7 +313,7 @@ export function DemoPage() {
             size="small"
             options={["circle", "square", "diamond"]}
             value={shape}
-            onChange={applyShape}
+            onChange={setShape}
           />
           <Slider
             ariaLabel="Plate size"
@@ -397,7 +321,7 @@ export function DemoPage() {
             max={60}
             step={1}
             value={sizeCm}
-            onChange={applySize}
+            onChange={setSizeCm}
             width={120}
           />
           <span className="demo-readout">{sizeCm} cm</span>
@@ -406,12 +330,9 @@ export function DemoPage() {
           <SegmentedControl
             ariaLabel="Plate material"
             size="small"
-            options={(Object.keys(MATERIALS) as MaterialId[]).map((m) => ({
-              value: m,
-              label: MATERIALS[m].label,
-            }))}
+            options={MATERIALS}
             value={material}
-            onChange={applyMaterial}
+            onChange={setMaterial}
           />
           <Button onClick={() => handleRef.current?.resetSand()}>Fresh sand</Button>
         </div>

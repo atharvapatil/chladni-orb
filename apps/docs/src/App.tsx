@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { Button } from "./components/Button";
 import { SegmentedControl } from "./components/SegmentedControl";
 import { Steps } from "./components/Steps";
+import { PlateScene } from "./demo/PlateScene";
 import { renderSampleBuffer } from "./sample";
 import { SITE_PARAMS, THEME_LOOK, initialTheme, simVoice, useTheme } from "./site";
 import { IsoChladni } from "./IsoChladni";
@@ -465,27 +466,41 @@ plate.setAnalyser(${analyserExpr});`;
 
       <main id="top">
         <section className="hero">
-          <p className="oss">
-            <i />
-            Open source · MIT · React + vanilla TS
-          </p>
-          <h1>A voice-reactive Chladni plate for the web.</h1>
-          <p className="tagline">
-            Sound in, sand figures out. Give <b>&lt;ChladniPlate /&gt;</b> any sound (a microphone,
-            a call, a text-to-speech stream) and it draws the voice as the patterns sand makes on a
-            vibrating plate. Built as a visual presence for <b>AI voice agents</b>: idle,
-            connecting, listening, talking.
-          </p>
-          <div className="hero-actions">
-            <a className="btn primary" href="#use">
-              Quick start →
-            </a>
-            <Button onClick={() => void copyText(AGENT_PROMPT, "prompt")}>
-              {copied === "prompt" ? "Copied" : "Copy Prompt"}
-            </Button>
-            <a className="btn" href="https://github.com/atharvapatil/chladni-orb">
-              GitHub
-            </a>
+          <div className="hero-copy">
+            <p className="oss">
+              <i />
+              Open source · MIT · React + vanilla TS
+            </p>
+            <h1>A voice-reactive Chladni plate for the web.</h1>
+            <p className="tagline">
+              Sound in, sand figures out. Give <b>&lt;ChladniPlate /&gt;</b> any sound (a
+              microphone, a call, a text-to-speech stream) and it draws the voice as the patterns
+              sand makes on a vibrating plate. Built as a visual presence for <b>AI voice agents</b>
+              : idle, connecting, listening, talking.
+            </p>
+            <div className="hero-actions">
+              <a className="btn primary" href="#use">
+                Quick start →
+              </a>
+              <Button onClick={() => void copyText(AGENT_PROMPT, "prompt")}>
+                {copied === "prompt" ? "Copied" : "Copy Prompt"}
+              </Button>
+              <a className="btn" href="https://github.com/atharvapatil/chladni-orb">
+                GitHub
+              </a>
+            </div>
+          </div>
+          <div className="hero-scene">
+            <PlateScene
+              variant="hero"
+              analyser={simVoice}
+              shape="square"
+              sizeCm={30}
+              material="aluminium"
+              idleMotion
+              theme={theme}
+              params={{ listening: { idle: "relax" } }}
+            />
           </div>
         </section>
 

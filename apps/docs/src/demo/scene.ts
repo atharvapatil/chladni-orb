@@ -7,6 +7,8 @@ export type PlateMaterialName = "aluminium" | "steel" | "brass" | "glass";
 export type SceneTheme = "dark" | "light";
 
 export interface DemoSceneOptions {
+  /** "full" = table, floor, wall; "hero" = floating plate + driver on transparency */
+  variant?: "full" | "hero";
   /** the 2D canvas the engine draws sand into, used as the plate texture */
   sandCanvas: HTMLCanvasElement;
   /** current engine level, read once per frame */
@@ -20,8 +22,6 @@ export interface DemoSceneOptions {
 export interface DemoScene {
   setShape(shape: PlateShapeName, sizeCm: number): void;
   setExciter(x: number, y: number): void;
-  /** orb mode: a faint constant shimmer even in silence; off = sand-at-rest realism */
-  setIdleMotion(on: boolean): void;
   /** orb mode: a faint constant shimmer even in silence; off = sand-at-rest realism */
   setIdleMotion(on: boolean): void;
   setMaterial(kind: PlateMaterialName): void;
@@ -233,8 +233,10 @@ function coneTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture }
 
 export function createDemoScene(container: HTMLElement, opts: DemoSceneOptions): DemoScene {
   const { sandCanvas, getLevel, onPlateClick, onExciterDrag } = opts;
+  const hero = opts.variant === "hero";
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: hero });
+  if (hero) renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -245,8 +247,8 @@ export function createDemoScene(container: HTMLElement, opts: DemoSceneOptions):
 
   const scene = new THREE.Scene();
   const bg = new THREE.Color(THEME_BG.dark);
-  scene.background = bg;
-  scene.fog = new THREE.Fog(bg, 1.6, 4.5);
+  scene.background = hero ? null : bg;
+  if (!hero) scene.fog = new THREE.Fog(bg, 1.6, 4.5);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -254,7 +256,8 @@ export function createDemoScene(container: HTMLElement, opts: DemoSceneOptions):
   scene.environmentIntensity = 0.3;
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 20);
-  camera.position.set(0.25, 1.45, 0.38);
+  if (hero) camera.position.set(0.38, 1.22, 0.46);
+  else camera.position.set(0.25, 1.45, 0.38);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.target.set(0, PLATE_Y, 0);
@@ -262,75 +265,110 @@ export function createDemoScene(container: HTMLElement, opts: DemoSceneOptions):
   controls.maxDistance = 2.5;
   controls.maxPolarAngle = Math.PI * 0.49;
   controls.enablePan = false;
+  if (hero) controls.enableZoom = false;
 
   // ---------- lights ----------
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x1a1a22, 0.12));
-  // one tight warm key pooled on the plate, so everything else falls away
-  const key = new THREE.SpotLight(0xffe9c4, 22, 6, Math.PI / 11, 0.7, 1.8);
-  key.position.set(0.35, 2.1, 0.55);
-  key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  key.shadow.bias = -0.0005;
   const keyTarget = new THREE.Object3D();
   keyTarget.position.set(0, PLATE_Y, 0);
   scene.add(keyTarget);
-  key.target = keyTarget;
-  scene.add(key);
-  const fill = new THREE.DirectionalLight(0xffc98a, 0.12);
-  fill.position.set(-1.5, 1.2, -0.8);
-  scene.add(fill);
-  // warm amber rim from behind to pick out the plate edge against the dark
-  const rim = new THREE.SpotLight(0xffb45a, 9, 5, Math.PI / 7, 0.8, 1.6);
-  rim.position.set(-0.9, 1.4, -1.1);
-  rim.target = keyTarget;
-  scene.add(rim);
+  if (hero) {
+    // hero: flat, even studio light — no spotlight pool, just a soft
+    // shadow-casting directional to ground the objects on the page
+    scene.environmentIntensity = 0.7;
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3a44, 0.9));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+    sun.position.set(0.6, 2.0, 0.8);
+    sun.target = keyTarget;
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = sun.shadow.camera.bottom = -0.5;
+    sun.shadow.camera.right = sun.shadow.camera.top = 0.5;
+    sun.shadow.camera.near = 0.5;
+    sun.shadow.camera.far = 4;
+    sun.shadow.bias = -0.0005;
+    scene.add(sun);
+  } else {
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x1a1a22, 0.12));
+    // one tight warm key pooled on the plate, so everything else falls away
+    const key = new THREE.SpotLight(0xffe9c4, 22, 6, Math.PI / 11, 0.7, 1.8);
+    key.position.set(0.35, 2.1, 0.55);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.bias = -0.0005;
+    key.target = keyTarget;
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0xffc98a, 0.12);
+    fill.position.set(-1.5, 1.2, -0.8);
+    scene.add(fill);
+    // warm amber rim from behind to pick out the plate edge against the dark
+    const rim = new THREE.SpotLight(0xffb45a, 9, 5, Math.PI / 7, 0.8, 1.6);
+    rim.position.set(-0.9, 1.4, -1.1);
+    rim.target = keyTarget;
+    scene.add(rim);
+  }
 
-  // ---------- floor ----------
-  const floorMat = new THREE.MeshStandardMaterial({
-    color: THEME_FLOOR.dark,
-    roughness: 0.95,
-    metalness: 0,
-  });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), floorMat);
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  scene.add(floor);
+  // ---------- floor / wall / table (full variant) ----------
+  const floorMat = hero
+    ? null
+    : new THREE.MeshStandardMaterial({
+        color: THEME_FLOOR.dark,
+        roughness: 0.95,
+        metalness: 0,
+      });
+  const wallMat = hero
+    ? null
+    : new THREE.MeshStandardMaterial({
+        color: THEME_WALL.dark,
+        roughness: 1,
+        metalness: 0,
+      });
+  let woodTex: { map: THREE.CanvasTexture; rough: THREE.CanvasTexture } | null = null;
+  if (hero) {
+    // invisible catcher so the driver/plate still grounds itself with a shadow
+    const catcher = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.2, 1.2),
+      new THREE.ShadowMaterial({ opacity: 0.35 }),
+    );
+    catcher.rotation.x = -Math.PI / 2;
+    catcher.position.y = TABLE_TOP_Y;
+    catcher.receiveShadow = true;
+    scene.add(catcher);
+  } else {
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), floorMat!);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
 
-  const wallMat = new THREE.MeshStandardMaterial({
-    color: THEME_WALL.dark,
-    roughness: 1,
-    metalness: 0,
-  });
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(8, 4), wallMat);
-  wall.position.set(0, 2, -2.2);
-  wall.receiveShadow = true;
-  scene.add(wall);
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(8, 4), wallMat!);
+    wall.position.set(0, 2, -2.2);
+    wall.receiveShadow = true;
+    scene.add(wall);
 
-  // ---------- table ----------
-  const woodTex = woodTextures();
-  const wood = new THREE.MeshStandardMaterial({
-    map: woodTex.map,
-    roughnessMap: woodTex.rough,
-    color: 0xffffff,
-    roughness: 0.6,
-    metalness: 0,
-  });
-  const top = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.04, 2.7), wood);
-  top.position.y = TABLE_TOP_Y - 0.02;
-  top.castShadow = top.receiveShadow = true;
-  scene.add(top);
-  const legGeo = new THREE.BoxGeometry(0.05, TABLE_TOP_Y - 0.04, 0.05);
-  const legPositions: [number, number][] = [
-    [-1.95, -1.2],
-    [1.95, -1.2],
-    [-1.95, 1.2],
-    [1.95, 1.2],
-  ];
-  for (const [lx, lz] of legPositions) {
-    const leg = new THREE.Mesh(legGeo, wood);
-    leg.position.set(lx, (TABLE_TOP_Y - 0.04) / 2, lz);
-    leg.castShadow = leg.receiveShadow = true;
-    scene.add(leg);
+    woodTex = woodTextures();
+    const wood = new THREE.MeshStandardMaterial({
+      map: woodTex.map,
+      roughnessMap: woodTex.rough,
+      color: 0xffffff,
+      roughness: 0.6,
+      metalness: 0,
+    });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.04, 2.7), wood);
+    top.position.y = TABLE_TOP_Y - 0.02;
+    top.castShadow = top.receiveShadow = true;
+    scene.add(top);
+    const legGeo = new THREE.BoxGeometry(0.05, TABLE_TOP_Y - 0.04, 0.05);
+    const legPositions: [number, number][] = [
+      [-1.95, -1.2],
+      [1.95, -1.2],
+      [-1.95, 1.2],
+      [1.95, 1.2],
+    ];
+    for (const [lx, lz] of legPositions) {
+      const leg = new THREE.Mesh(legGeo, wood);
+      leg.position.set(lx, (TABLE_TOP_Y - 0.04) / 2, lz);
+      leg.castShadow = leg.receiveShadow = true;
+      scene.add(leg);
+    }
   }
 
   // ---------- driver group (body + rod + tip + cone) ----------
@@ -605,10 +643,13 @@ export function createDemoScene(container: HTMLElement, opts: DemoSceneOptions):
   };
   const pickTargets = () => {
     ray.setFromCamera(ndc, camera);
-    const driverHits = ray.intersectObjects(
-      driverGroup.children.filter((o) => !(auraParts as THREE.Object3D[]).includes(o)),
-      false,
-    );
+    // the hero embed is look-only for the driver: no drag, no hover outline
+    const driverHits = hero
+      ? []
+      : ray.intersectObjects(
+          driverGroup.children.filter((o) => !(auraParts as THREE.Object3D[]).includes(o)),
+          false,
+        );
     const plateHits = plateMesh ? ray.intersectObject(plateMesh, false) : [];
     return { driverHits, plateHits };
   };
@@ -729,10 +770,11 @@ export function createDemoScene(container: HTMLElement, opts: DemoSceneOptions):
       applyExciter(x, y);
     },
     setTheme(theme) {
+      if (hero) return;
       bg.setHex(THEME_BG[theme]);
       (scene.fog as THREE.Fog).color.copy(bg);
-      wallMat.color.setHex(THEME_WALL[theme]);
-      floorMat.color.setHex(THEME_FLOOR[theme]);
+      wallMat!.color.setHex(THEME_WALL[theme]);
+      floorMat!.color.setHex(THEME_FLOOR[theme]);
     },
     setIdleMotion(on) {
       idleMotion = on;
@@ -761,8 +803,8 @@ export function createDemoScene(container: HTMLElement, opts: DemoSceneOptions):
       for (const t of [bodyTex.map, bodyTex.rough, bodyTex.bump, coneTex.map, coneTex.bump]) {
         t.dispose();
       }
-      woodTex.map.dispose();
-      woodTex.rough.dispose();
+      woodTex?.map.dispose();
+      woodTex?.rough.dispose();
       for (const m of Object.values(plateMats)) m.dispose();
       sandTex.dispose();
       envTex.dispose();

@@ -195,6 +195,16 @@ main {
 
 .hero {
   padding: 24px 0 36px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+  gap: 32px;
+  align-items: center;
+}
+
+.hero-scene {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  min-height: 320px;
 }
 
 .hero h1 {
@@ -1701,6 +1711,14 @@ footer {
 }
 
 @media (max-width: 900px) {
+  .hero {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-scene {
+    display: none;
+  }
+
   .pi-grid {
     grid-template-columns: repeat(2, 1fr);
   }
