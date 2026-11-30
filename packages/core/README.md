@@ -7,7 +7,7 @@ still nodal lines.
 
 Use this package directly for vanilla TypeScript, custom canvases, or
 non-React frameworks. React applications should usually install
-[`chladni-orb`](../react), which wraps and re-exports this engine as
+[`chladni-orb`](https://github.com/atharvapatil/chladni-orb/tree/main/packages/react), which wraps and re-exports this engine as
 `<ChladniPlate />`.
 
 - [Interactive docs](https://atharvapatil.github.io/chladni-orb/#/docs)
@@ -136,12 +136,13 @@ values.
 `PRESETS` is a `Record<string, Preset>` of starter scenes, each a
 `DeepPartial<ChladniParams>` with a `label` and `description`:
 
-| Key                    | Scene                                                                                    |
-| ---------------------- | ---------------------------------------------------------------------------------------- |
-| `voice`                | Slow thin circular plate, off-centre exciter — diameters and petals for speech and song. |
-| `classic-square-pivot` | Chladni's bench: centre-clamped square plate, turned-metal look.                         |
-| `drumhead`             | Pure stretched membrane: elasticity 0, high tension.                                     |
-| `lab-aluminium`        | Free-edge aluminium disc in real units (Lab model).                                      |
+| Key                    | Scene                                      |
+| ---------------------- | ------------------------------------------ |
+| `voice`                | Spokes and petals for speech.              |
+| `classic-square-pivot` | The classic centre-clamped square.         |
+| `ink-square`           | Nodal lines in ink on a square plate.      |
+| `drumhead`             | A pure stretched membrane.                 |
+| `lab-aluminium`        | A free aluminium disc using the Lab model. |
 
 ```ts
 import { PRESETS } from "chladni-orb-core";

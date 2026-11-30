@@ -1,7 +1,7 @@
 # chladni-orb
 
 A living sand figure for AI voice interfaces. `chladni-orb` is the React
-wrapper for [`chladni-orb-core`](../core), the voice-reactive Chladni plate
+wrapper for [`chladni-orb-core`](https://github.com/atharvapatil/chladni-orb/tree/main/packages/core), the voice-reactive Chladni plate
 engine: sound in, sand figures out.
 
 Use it when an AI voice agent, call interface, or audio product needs a calm
@@ -108,7 +108,7 @@ audio resources, and verify `plate.supported` for unsupported browsers.
 | …canvas props     | `CanvasHTMLAttributes`                               | —                          | `className`, `style`, `aria-*`, event handlers, etc. are forwarded to the `<canvas>`. Size it with CSS — the plate follows its box via `ResizeObserver`.                                                                                                                                                 |
 
 `params` keys are documented in full in the
-[`chladni-orb-core` parameter reference](../core/README.md#parameter-reference).
+[`chladni-orb-core` parameter reference](https://github.com/atharvapatil/chladni-orb/blob/main/packages/core/README.md#parameter-reference).
 
 ## The handle (`ChladniPlate`)
 

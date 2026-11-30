@@ -67,7 +67,7 @@ Settings, Pages, Source: **GitHub Actions**. The `docs.yml` workflow builds `app
 
 3. **Changesets opens or updates a "Version Packages" PR** against `main`. It bumps versions, writes `CHANGELOG.md` entries from the changesets, and deletes the consumed changeset files. Review the changelog wording there.
 
-4. **Merge the Version Packages PR.** The release workflow builds, runs the tests, and runs `changeset publish`, which publishes any package whose version is not yet on npm and tags the commit (`chladni-orb-core@0.2.0`). Both packages always publish together when either changes, because `chladni-orb` depends on `chladni-orb-core` with `workspace:*`, which pnpm rewrites to the real version at publish time.
+4. **Merge the Version Packages PR.** The release workflow builds, runs the tests, and runs `changeset publish`, which publishes any package whose version is not yet on npm and tags the commit (`chladni-orb-core@0.2.0`). Both packages always publish together when either changes: they are in a fixed Changesets group, and `chladni-orb` depends on `chladni-orb-core` with `workspace:*`, which pnpm rewrites to the real version at publish time.
 
 5. **Check it landed:** `npm view chladni-orb version`, and try `npm i chladni-orb` in a scratch project.
 

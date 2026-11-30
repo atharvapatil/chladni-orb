@@ -24,7 +24,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter docs build
+      - run: pnpm -r build
         env:
           VITE_BASE: /chladni-orb/
       - uses: actions/configure-pages@v5

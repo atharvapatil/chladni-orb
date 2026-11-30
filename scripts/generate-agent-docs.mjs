@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from "node:fs";
-import { format } from "prettier";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { format, resolveConfig } from "prettier";
 import { DEFAULT_PARAMS, PARAM_SCHEMA, PRESETS } from "../packages/core/dist/index.js";
 
-const reactPkg = JSON.parse(readFileSync("packages/react/package.json", "utf8"));
-const corePkg = JSON.parse(readFileSync("packages/core/package.json", "utf8"));
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const fromRoot = (path) => join(root, path);
+
+const reactPkg = JSON.parse(readFileSync(fromRoot("packages/react/package.json"), "utf8"));
+const corePkg = JSON.parse(readFileSync(fromRoot("packages/core/package.json"), "utf8"));
 
 function valueAtPath(object, path) {
   return path.split(".").reduce((value, part) => value?.[part], object);
@@ -34,12 +39,13 @@ function presetTable() {
 
 const table = paramTable();
 const presetsTable = presetTable();
-const template = readFileSync("apps/docs/agent-docs/llms-full.template.md", "utf8");
+const template = readFileSync(fromRoot("apps/docs/agent-docs/llms-full.template.md"), "utf8");
+const prettierConfig = await resolveConfig(fromRoot("package.json"));
 if (!template.includes("<!-- PARAM_TABLE -->") || !template.includes("<!-- PRESET_TABLE -->")) {
   throw new Error("llms-full template is missing a generated table placeholder");
 }
 writeFileSync(
-  "apps/docs/public/llms-full.txt",
+  fromRoot("apps/docs/public/llms-full.txt"),
   template
     .replace("<!-- PARAM_TABLE -->\n", table)
     .replace("<!-- PRESET_TABLE -->\n", presetsTable),
@@ -141,7 +147,7 @@ const agent = {
 };
 
 writeFileSync(
-  "apps/docs/public/agent.json",
-  await format(`${JSON.stringify(agent, null, 2)}\n`, { parser: "json" }),
+  fromRoot("apps/docs/public/agent.json"),
+  await format(`${JSON.stringify(agent, null, 2)}\n`, { ...prettierConfig, parser: "json" }),
 );
 console.log("generated apps/docs/public/llms-full.txt and apps/docs/public/agent.json");

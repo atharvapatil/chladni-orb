@@ -302,6 +302,7 @@ Full generated parameter table:
 | --- | --- |
 | `voice` | Spokes and petals for speech. |
 | `classic-square-pivot` | The classic centre-clamped square. |
+| `ink-square` | Nodal lines in ink on a square plate. |
 | `drumhead` | A pure stretched membrane. |
 | `lab-aluminium` | A free aluminium disc. |
 

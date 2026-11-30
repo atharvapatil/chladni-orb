@@ -31,6 +31,15 @@ export const PRESETS: Record<string, Preset> = {
       look: { look: "classic" },
     },
   },
+  "ink-square": {
+    label: "Ink square",
+    description: "Nodal lines in ink on a square plate.",
+    params: {
+      plate: { shape: "square" },
+      look: { look: "ink" },
+      ink: { width: 0.35, intensity: 1.2, glow: 0.4 },
+    },
+  },
   drumhead: {
     label: "Drumhead",
     description: "A pure stretched membrane.",

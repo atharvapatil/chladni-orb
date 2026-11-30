@@ -58,6 +58,7 @@ these synchronized: `apps/docs/src/agent.ts` (copyable prompts),
 `apps/docs/public/llms.txt`, `apps/docs/public/llms-full.txt`,
 `apps/docs/public/agent.json`, package READMEs, and the interactive docs.
 `agent.json` and the parameter table in `llms-full.txt` are generated from
-`PARAM_SCHEMA` by `pnpm generate:agent-docs` (build the core package first);
+`PARAM_SCHEMA` during the docs build; `pnpm generate:agent-docs` regenerates
+them manually (build the core package first);
 edit `apps/docs/agent-docs/llms-full.template.md` for prose changes. The
 production docs URL is `https://atharvapatil.github.io/chladni-orb/`.

@@ -68,7 +68,7 @@ media/TTS playback.
 The canonical agent surface is deliberately plain and fetchable:
 
 - [Agent integration guide](https://atharvapatil.github.io/chladni-orb/#/agents) —
-  copyable setup and review prompts
+  a copyable setup prompt
 - [llms.txt](https://atharvapatil.github.io/chladni-orb/llms.txt) — short
   index and critical facts
 - [llms-full.txt](https://atharvapatil.github.io/chladni-orb/llms-full.txt) —

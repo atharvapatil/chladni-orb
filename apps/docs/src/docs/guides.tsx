@@ -229,7 +229,7 @@ plate.setState("connecting");`}</code>
   {
     id: "coding-agents",
     title: "For coding agents",
-    summary: "How to hand installation and review to an AI coding agent without guesswork.",
+    summary: "How to hand installation to an AI coding agent without guesswork.",
     body: (
       <>
         <p>
@@ -261,8 +261,8 @@ plate.setState("connecting");`}</code>
           </li>
         </ul>
         <p>
-          The <a href="#/agents">agent integration page</a> also includes a review prompt for a
-          second-pass audit before launch.
+          The <a href="#/agents">agent integration page</a> presents the same prompt in a copyable
+          form.
         </p>
       </>
     ),
