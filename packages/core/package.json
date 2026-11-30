@@ -1,6 +1,6 @@
 {
   "name": "chladni-orb-core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A living sand figure for AI voice interfaces — framework-free WebGL2 Chladni plate engine",
   "license": "MIT",
   "type": "module",
