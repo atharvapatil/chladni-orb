@@ -10,7 +10,7 @@ export interface Preset {
 export const PRESETS: Record<string, Preset> = {
   voice: {
     label: "Voice",
-    description: "A slow, thin plate pushed off centre. Spokes and petals for speech and song.",
+    description: "Spokes and petals for speech.",
     params: {
       plate: {
         shape: "circle",
@@ -25,7 +25,7 @@ export const PRESETS: Record<string, Preset> = {
   },
   "classic-square-pivot": {
     label: "Classic square pivot",
-    description: "Chladni's bench: centre-clamped square plate, turned-metal look.",
+    description: "The classic centre-clamped square.",
     params: {
       plate: { shape: "square", drive: "pivot" },
       look: { look: "classic" },
@@ -33,7 +33,7 @@ export const PRESETS: Record<string, Preset> = {
   },
   drumhead: {
     label: "Drumhead",
-    description: "Pure stretched membrane: elasticity 0, high tension.",
+    description: "A pure stretched membrane.",
     params: {
       plate: { shape: "circle", size: 25 },
       studio: { elasticity: 0, tension: 8000 },
@@ -41,7 +41,7 @@ export const PRESETS: Record<string, Preset> = {
   },
   "lab-aluminium": {
     label: "Lab aluminium",
-    description: "Free-edge aluminium disc in real units (interim model).",
+    description: "A free aluminium disc.",
     params: {
       plate: { shape: "circle", model: "lab" },
       lab: { elasticity: 69, poisson: 0.33, thickness: 2, loss: 0.01 },

@@ -3,13 +3,13 @@ import { useCallback, useEffect, useState } from "react";
 
 export type Theme = "dark" | "light";
 
-// the plate reads as a page element: light theme uses dark grains on a light felt
+// the plate reads as an instrument surface: light theme uses dark grains on pale enamel
 export const THEME_LOOK: Record<Theme, DeepPartial<ChladniParams>> = {
   dark: {
-    look: { color: "#f3ead8", plateAlpha: 1, plateColor: "#1a1a1c", amount: 1, halo: "none" },
+    look: { color: "#e9eee9", plateAlpha: 1, plateColor: "#151b1e", amount: 1, halo: "none" },
   },
   light: {
-    look: { color: "#2b2520", plateAlpha: 1, plateColor: "#e9e6df", amount: 1, halo: "none" },
+    look: { color: "#263235", plateAlpha: 1, plateColor: "#e5e9e2", amount: 1, halo: "none" },
   },
 };
 

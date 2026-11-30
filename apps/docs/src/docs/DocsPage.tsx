@@ -9,7 +9,9 @@ import {
   type DeepPartial,
 } from "chladni-orb";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BrandLockup } from "../components/Brand";
 import { Button } from "../components/Button";
+import { copyToClipboard } from "../clipboard";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { Slider } from "../components/Slider";
 import { Switch } from "../components/Switch";
@@ -31,7 +33,8 @@ const STATES: { value: AgentState; label: string }[] = [
 ];
 
 function useSelected(hash: string) {
-  const id = decodeURIComponent(hash.replace(/^#\/docs\/?/, "")).split("&")[0]!;
+  const requested = decodeURIComponent(hash.replace(/^#\/docs\/?/, "")).split("&")[0]!;
+  const id = requested || "guide/getting-started";
   const guide = id.startsWith("guide/") ? findGuide(id.slice(6)) : null;
   const found = findEntry(id) ?? findEntry(DEFAULT_ID)!;
   return { ...found, guide };
@@ -299,7 +302,7 @@ export function DocsPage({ hash }: { hash: string }) {
   }, [entry, guide]);
 
   const copy = async () => {
-    await navigator.clipboard.writeText(code);
+    if (!(await copyToClipboard(code))) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
@@ -338,22 +341,30 @@ export function DocsPage({ hash }: { hash: string }) {
   return (
     <div className="docs">
       <header className="docs-top">
-        <a className="brand" href="#top">
-          chladni
+        <a className="brand" href="#top" aria-label="Chladni Orb home">
+          <BrandLockup size={22} />
         </a>
         <span className="docs-crumb">docs</span>
-        <button className="docs-menu" onClick={() => setNavOpen((o) => !o)} aria-label="Menu">
+        <button
+          className="docs-menu"
+          onClick={() => setNavOpen((o) => !o)}
+          aria-label="Menu"
+          aria-expanded={navOpen}
+          aria-controls="docs-sidebar"
+        >
           ☰
         </button>
         <input
           className="docs-search"
+          aria-label="Search the docs"
           placeholder="Search the docs"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && setQuery("")}
         />
         <div className="nav-right">
-          <a href="#use">Quick start</a>
+          <a href="#/docs/guide/quick-start">Quick start</a>
+          <a href="#/agents">Agents</a>
           <a href="https://github.com/atharvapatil/chladni-orb">GitHub</a>
           <Button
             aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
@@ -365,7 +376,7 @@ export function DocsPage({ hash }: { hash: string }) {
       </header>
 
       <div className="docs-body">
-        <nav className={`docs-nav${navOpen ? " open" : ""}`}>
+        <nav id="docs-sidebar" className={`docs-nav${navOpen ? " open" : ""}`}>
           {navGuides.length > 0 && (
             <div className="nav-group is-open">
               <span className="nav-title">Getting started</span>
@@ -499,7 +510,7 @@ export function DocsPage({ hash }: { hash: string }) {
             </div>
             {changed.length === 0 ? (
               <p className="orb-empty">
-                Nothing changed yet. Play with a control on the left and it shows up here and in the
+                Nothing changed yet. Change any parameter control and it shows up here and in the
                 code below.
               </p>
             ) : (

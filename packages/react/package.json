@@ -1,7 +1,7 @@
 {
   "name": "chladni-orb",
   "version": "0.1.0",
-  "description": "React wrapper for chladni-orb-core \u2014 <ChladniPlate />",
+  "description": "A living sand figure for AI voice interfaces — React <ChladniPlate /> component",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -51,7 +51,10 @@
     "audio-visualizer",
     "voice-ui",
     "webgl2",
-    "web-audio"
+    "web-audio",
+    "react",
+    "ai-agent",
+    "voice-agent"
   ],
   "publishConfig": {
     "access": "public"

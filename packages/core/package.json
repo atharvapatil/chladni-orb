@@ -1,7 +1,7 @@
 {
   "name": "chladni-orb-core",
   "version": "0.1.0",
-  "description": "Voice-reactive Chladni plate engine: audio analysis, plate physics, WebGL2 rendering",
+  "description": "A living sand figure for AI voice interfaces — framework-free WebGL2 Chladni plate engine",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -40,7 +40,10 @@
     "audio-visualizer",
     "voice-ui",
     "webgl2",
-    "web-audio"
+    "web-audio",
+    "ai-agent",
+    "voice-agent",
+    "typescript"
   ],
   "publishConfig": {
     "access": "public"

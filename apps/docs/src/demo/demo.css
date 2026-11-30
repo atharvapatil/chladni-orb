@@ -45,9 +45,9 @@
   transform: translate(-50%, -50%);
   z-index: 10;
   padding: 14px 20px;
-  background: var(--panel);
+  background: var(--card-bg);
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: 10px;
   color: var(--text);
 }
 
@@ -60,9 +60,9 @@
   flex-direction: column;
   gap: 10px;
   padding: 14px;
-  background: var(--panel);
+  background: var(--card-bg);
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: 10px;
   backdrop-filter: blur(10px);
 }
 
@@ -78,4 +78,93 @@
   font-size: 12px;
   max-width: 260px;
   line-height: 1.35;
+}
+
+/* launch pass: explanatory overlay, compact novice controls, mobile sheet */
+.demo-hint {
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card-bg) 78%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.demo-hint b {
+  display: block;
+  color: var(--text);
+  font-size: 13px;
+  margin-bottom: 3px;
+}
+
+.demo-hint p {
+  margin: 0 0 6px;
+}
+
+.demo-hint p:last-child {
+  margin-bottom: 0;
+}
+
+.demo-panel {
+  max-width: min(420px, calc(100vw - 40px));
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+}
+
+.demo-advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+}
+
+@media (max-width: 720px) {
+  .demo-stage {
+    inset: 0;
+  }
+
+  .demo-hint {
+    top: 96px;
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    font-size: 12px;
+  }
+
+  .demo-panel {
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    max-width: none;
+    max-height: 48dvh;
+    padding: 12px;
+  }
+
+  .demo-row {
+    gap: 8px;
+  }
+
+  .demo-mode-hint {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
+@media (max-width: 460px) {
+  .demo-hint {
+    top: 92px;
+    padding: 8px 10px;
+  }
+
+  .demo-hint p:first-of-type {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+.demo-play-row .ui-btn {
+  min-width: 88px;
+  justify-content: center;
 }

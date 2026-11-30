@@ -1,10 +1,19 @@
 # chladni-orb-core
 
-Voice-reactive Chladni plate engine for the web. Audio in, sand figures
-out: the strongest partials of a live spectrum drive the vibration modes
-of a simulated plate through Lorentzian resonance, and thousands of
-grains jitter off the antinodes and settle on the nodal lines — rendered
-in a single WebGL2 pass pipeline.
+A voice-reactive Chladni plate engine for the web. Sound in, sand figures
+out: a live audio spectrum drives the resonant modes of a simulated plate,
+and thousands of grains jump away from moving regions and gather on the
+still nodal lines.
+
+Use this package directly for vanilla TypeScript, custom canvases, or
+non-React frameworks. React applications should usually install
+[`chladni-orb`](../react), which wraps and re-exports this engine as
+`<ChladniPlate />`.
+
+- [Interactive docs](https://atharvapatil.github.io/chladni-orb/#/docs)
+- [3D demo](https://atharvapatil.github.io/chladni-orb/#/demo)
+- [Coding-agent integration guide](https://atharvapatil.github.io/chladni-orb/#/agents)
+- [llms-full.txt](https://atharvapatil.github.io/chladni-orb/llms-full.txt)
 
 ## Install
 
@@ -15,20 +24,49 @@ npm install chladni-orb-core
 ## Usage
 
 ```ts
-import { createChladniPlate, SimulatedVoice, createMicAnalyser } from "chladni-orb-core";
+import { createChladniPlate, SimulatedVoice } from "chladni-orb-core";
 
 const plate = createChladniPlate(document.querySelector("canvas")!);
+const demoVoice = new SimulatedVoice(); // no microphone permission needed
 
-// any SpectrumSource | AnalyserNode | null
-plate.setAnalyser(new SimulatedVoice()); // built-in demo source
-const mic = await createMicAnalyser(); // or the real thing
-plate.setAnalyser(mic.analyser);
+plate.setAnalyser(demoVoice); // SpectrumSource | AnalyserNode | null
+plate.setState("talking"); // idle | connecting | listening | talking
+plate.setParams({
+  listening: { idle: "relax" },
+  plate: { shape: "square" },
+});
 
-plate.setParams({ plate: { shape: "square" }, look: { look: "ink" } });
-plate.freeze(true);
-plate.resetSand();
+// when the host view is permanently removed:
 plate.destroy();
 ```
+
+## Voice-agent states
+
+The same plate can act as the presence of an AI voice agent. Map the host
+call lifecycle to four explicit states:
+
+| State        | Meaning                                                 |
+| ------------ | ------------------------------------------------------- |
+| `idle`       | Before a call; sand rests spread over the plate         |
+| `connecting` | Dialing or connecting; pulses move outward              |
+| `listening`  | The caller is speaking; pulses draw inward              |
+| `talking`    | The agent is speaking; connected audio forms the figure |
+
+The quiet states ignore the analyser, so audio can remain connected while
+the visible behavior changes.
+
+## For coding agents
+
+Canonical machine-readable integration material is published with the docs:
+
+- [llms.txt](https://atharvapatil.github.io/chladni-orb/llms.txt)
+- [llms-full.txt](https://atharvapatil.github.io/chladni-orb/llms-full.txt)
+- [agent.json](https://atharvapatil.github.io/chladni-orb/agent.json)
+
+Recommended order: install the correct package, render with
+`SimulatedVoice`, wire the host lifecycle to `setState`, connect real audio,
+clean up audio resources and `destroy()` the plate, then verify typecheck,
+tests, and build.
 
 ## API
 
@@ -102,7 +140,6 @@ values.
 | ---------------------- | ---------------------------------------------------------------------------------------- |
 | `voice`                | Slow thin circular plate, off-centre exciter — diameters and petals for speech and song. |
 | `classic-square-pivot` | Chladni's bench: centre-clamped square plate, turned-metal look.                         |
-| `ink-square`           | Nodal lines only, drawn in ink on a square plate.                                        |
 | `drumhead`             | Pure stretched membrane: elasticity 0, high tension.                                     |
 | `lab-aluminium`        | Free-edge aluminium disc in real units (Lab model).                                      |
 

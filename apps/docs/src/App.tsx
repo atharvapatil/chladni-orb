@@ -10,14 +10,26 @@ import {
   type DeepPartial,
   type SpectrumSource,
 } from "chladni-orb";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { AGENT_SETUP_PROMPT } from "./agent";
+import { copyToClipboard } from "./clipboard";
 import { Button } from "./components/Button";
 import { SegmentedControl } from "./components/SegmentedControl";
-import { Steps } from "./components/Steps";
-import { PlateScene } from "./demo/PlateScene";
+import { SiteHeader } from "./components/SiteHeader";
 import { renderSampleBuffer } from "./sample";
 import { SITE_PARAMS, THEME_LOOK, initialTheme, simVoice, useTheme } from "./site";
 import { IsoChladni } from "./IsoChladni";
+
+const PlateScene = lazy(() => import("./demo/PlateScene").then((m) => ({ default: m.PlateScene })));
 import { ALL_ENTRIES } from "./docs/content";
 import { loadSpeech } from "./speech";
 import "./styles.css";
@@ -39,14 +51,6 @@ const PARAM_INDEX = (
 
 // the Questions section is parked for now; flip this to bring it back
 const SHOW_FAQ = false;
-
-// copied by the hero's Copy Prompt button: paste into an agent and it sets up the library
-const AGENT_PROMPT = `Set up chladni-orb in this project.
-
-1. Install chladni-orb with the project's package manager. It needs React 18 or newer and WebGL2. For a non-React project install chladni-orb-core instead and use createChladniPlate(canvas).
-2. Render <ChladniPlate /> and pass a Web Audio AnalyserNode to the analyser prop: a mic via createMicAnalyser(), a call's MediaStream, or a TTS/audio element via createElementAnalyser(el). For a demo without a real source use SimulatedVoice.
-3. Drive the voice-agent states with the state prop: "idle" | "connecting" | "listening" | "talking". Set listening.idle to "relax" so the sand spreads back over the plate when it goes quiet.
-4. Read node_modules/chladni-orb/README.md for the full params, presets and handle methods before writing more code.`;
 
 const FAQ = [
   {
@@ -74,16 +78,6 @@ const FAQ = [
     a: "Yes. SimulatedVoice and AnalyserNodes can be passed to any number of plates; each keeps its own sand. The demos on this page all share one simulated voice.",
   },
 ];
-/** JS object-literal source (unquoted keys) for a params patch. */
-function toJs(v: unknown, indent: number, depth = 0): string {
-  if (v === null || typeof v !== "object") return JSON.stringify(v);
-  const entries = Object.entries(v as Record<string, unknown>);
-  if (entries.length === 0) return "{}";
-  const pad = " ".repeat(indent * (depth + 1));
-  const end = " ".repeat(indent * depth);
-  return `{\n${entries.map(([k, x]) => `${pad}${k}: ${toJs(x, indent, depth + 1)},`).join("\n")}\n${end}}`;
-}
-
 function diffParams(base: ChladniParams, cur: ChladniParams): DeepPartial<ChladniParams> {
   const diff: Record<string, Record<string, unknown>> = {};
   for (const g of Object.keys(base) as (keyof ChladniParams)[]) {
@@ -98,26 +92,10 @@ function diffParams(base: ChladniParams, cur: ChladniParams): DeepPartial<Chladn
 
 // voice-agent states: one prop on the same plate
 const PLATE_STATES = [
-  {
-    id: "idle",
-    name: "Idle",
-    cap: "No call yet. The sand rests, spread evenly over the plate, with a gentle shiver.",
-  },
-  {
-    id: "connecting",
-    name: "Connecting",
-    cap: "Placing the call. Pulses roll out from the centre, so waiting looks like working.",
-  },
-  {
-    id: "listening",
-    name: "Listening",
-    cap: "The caller is speaking. The same pulses, drawn in from the edge, like the plate is taking it in.",
-  },
-  {
-    id: "talking",
-    name: "Talking",
-    cap: "Your agent is speaking. The plate listens to its voice and the figure forms live.",
-  },
+  { id: "idle", name: "Idle" },
+  { id: "connecting", name: "Connecting" },
+  { id: "listening", name: "Listening" },
+  { id: "talking", name: "Talking" },
 ] as const;
 
 type DemoMode = "voice" | "music";
@@ -160,6 +138,17 @@ const DEMOS: Record<
     },
   },
 };
+
+const DEMO_MODE_OPTIONS = [
+  { value: "voice", label: "Voice" },
+  { value: "music", label: "Music" },
+] as const;
+
+const SHAPE_OPTIONS = [
+  { value: "circle", label: "Circle" },
+  { value: "square", label: "Square" },
+  { value: "diamond", label: "Diamond" },
+] as const;
 
 /** One plate's audio input: which source is chosen, which is live, play/stop. */
 function usePlateSource(initialSel: string) {
@@ -245,6 +234,7 @@ function usePlateSource(initialSel: string) {
     shown: active ?? sel,
     start,
     select,
+    stop,
     toggle,
   };
 }
@@ -269,13 +259,25 @@ export function App() {
   const [musicPatch, setMusicPatch] = useState<DeepPartial<ChladniParams>>(DEMOS.music.params);
   const voiceSrc = usePlateSource("speech");
   const musicSrc = usePlateSource("sample");
+  const [demoMode, setDemoMode] = useState<DemoMode>("voice");
   const [frozen, setFrozen] = useState(false);
   const plateSize = 320;
   const plateRadius = 6;
   const [copied, setCopied] = useState<string | null>(null);
-  const [snippetLang, setSnippetLang] = useState<"react" | "vanilla">("react");
-  const voicePlateRef = useRef<ChladniPlateHandle | null>(null);
-  const musicPlateRef = useRef<ChladniPlateHandle | null>(null);
+  const stagePlateRef = useRef<ChladniPlateHandle | null>(null);
+
+  const activeSrc = demoMode === "voice" ? voiceSrc : musicSrc;
+  const activePatch = demoMode === "voice" ? patch : musicPatch;
+
+  const selectDemoMode = (mode: DemoMode) => {
+    if (mode === demoMode) return;
+    const from = demoMode === "voice" ? voiceSrc : musicSrc;
+    const to = mode === "voice" ? voiceSrc : musicSrc;
+    const keepPlaying = from.playing;
+    from.stop();
+    setDemoMode(mode);
+    if (keepPlaying) void to.start(to.shown);
+  };
 
   const applyPatch = useCallback((p: DeepPartial<ChladniParams>) => {
     setPatch((prev) => {
@@ -289,8 +291,12 @@ export function App() {
       return next;
     });
     setParams((prev) => mergeParams(prev, p));
-    // colour/look changes hit both plates
+    // colour/look changes hit both input modes; shape is shared by the single stage plate
     if (p.look) setMusicPatch((prev) => ({ ...prev, look: { ...prev.look, ...p.look } }));
+    if (p.plate?.shape) {
+      const shape = p.plate.shape;
+      setMusicPatch((prev) => ({ ...prev, plate: { ...prev.plate, shape } }));
+    }
   }, []);
 
   // keep the plate in tune with the page theme (Tune panel still overrides)
@@ -308,6 +314,10 @@ export function App() {
       );
       setParams(next);
       setPatch(diffParams(DEFAULT_PARAMS, next));
+      setMusicPatch((prev) => ({
+        ...prev,
+        plate: { ...prev.plate, shape: next.plate.shape },
+      }));
     },
     [theme],
   );
@@ -324,6 +334,13 @@ export function App() {
     const s = new URLSearchParams(location.search).get("source");
     if (s === "sim") void voiceSrc.start("speech");
   }, [voiceSrc.start]);
+
+  // hash links can arrive from another route; the target only exists
+  // after the home page mounts, so the browser's first scroll attempt misses it
+  useEffect(() => {
+    if (!location.hash || location.hash.startsWith("#/")) return;
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, []);
 
   // what the stage controls set (shape, look and colours) follows down to
   // the demo and state plates so they stay instances of the same plate
@@ -363,57 +380,10 @@ export function App() {
   } as CSSProperties;
 
   const copyText = useCallback(async (text: string, key: string) => {
-    await navigator.clipboard.writeText(text);
+    if (!(await copyToClipboard(text))) return;
     setCopied(key);
     setTimeout(() => setCopied((c) => (c === key ? null : c)), 1500);
   }, []);
-
-  // the quick-start snippet follows the stage and presets: whatever differs
-  // from the defaults (ignoring the page theme's palette) becomes `params`
-  const tunedPatch = useMemo(
-    () => diffParams(mergeParams(DEFAULT_PARAMS, THEME_LOOK[theme]), params),
-    [params, theme],
-  );
-  const snippet = useMemo(() => {
-    const p = toJs(tunedPatch, 2);
-    const hasParams = p !== "{}";
-    const live = voiceSrc.active ?? musicSrc.active;
-    const kind = live === "sample" || live === "speech" ? live : "microphone";
-    const [sourceLine, analyserExpr] = {
-      microphone: [
-        "const mic = await createMicAnalyser(); // or any AnalyserNode, see step 2",
-        "mic.analyser",
-      ],
-      sample: [
-        "const sample = createElementAnalyser(audioEl); // any <audio> / <video> element",
-        "sample.analyser",
-      ],
-      speech: [
-        "const speech = createElementAnalyser(audioEl); // any recording, e.g. the agent's TTS",
-        "speech.analyser",
-      ],
-    }[kind];
-    const helper = {
-      microphone: "createMicAnalyser",
-      sample: "createElementAnalyser",
-      speech: "createElementAnalyser",
-    }[kind];
-    if (snippetLang === "react") {
-      return `import { ChladniPlate, ${helper} } from "chladni-orb";
-
-${sourceLine}
-
-<ChladniPlate
-  analyser={${analyserExpr}}${hasParams ? `\n  params={${p.replace(/\n/g, "\n  ")}}` : ""}
-  style={{ width: ${plateSize}, height: ${plateSize} }}
-/>`;
-    }
-    return `import { createChladniPlate, ${helper} } from "chladni-orb-core";
-
-${sourceLine}
-const plate = createChladniPlate(document.querySelector("canvas")${hasParams ? `, {\n  params: ${p.replace(/\n/g, "\n  ")},\n}` : ""});
-plate.setAnalyser(${analyserExpr});`;
-  }, [tunedPatch, snippetLang, voiceSrc.active, musicSrc.active, plateSize]);
 
   const demos = [
     {
@@ -440,70 +410,52 @@ plate.setAnalyser(${analyserExpr});`;
 
   return (
     <>
-      <header className="nav">
-        <a className="brand" href="#top">
-          chladni
-        </a>
-        <nav>
-          <a href="#use">Quick start</a>
-          <a href="#states">States</a>
-          <a href="#presets">Presets</a>
-          <a href="#tune">Params</a>
-          <a href="#/docs">Docs</a>
-          <a href="#/demo">Demo</a>
-          {SHOW_FAQ && <a href="#faq">FAQ</a>}
-        </nav>
-        <div className="nav-right">
-          <a href="https://github.com/atharvapatil/chladni-orb">GitHub</a>
-          <Button
-            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-            onClick={toggleTheme}
-          >
-            {theme === "dark" ? "☀ Light" : "☾ Dark"}
-          </Button>
-        </div>
-      </header>
+      <SiteHeader theme={theme} onToggleTheme={toggleTheme} active="home" />
 
       <main id="top">
         <section className="hero">
           <div className="hero-copy">
-            <p className="oss">
-              <i />
-              Open source · MIT · React + vanilla TS
-            </p>
-            <h1>A voice-reactive Chladni plate for the web.</h1>
+            <h1>A living sand figure for AI voice interfaces.</h1>
             <p className="tagline">
-              Sound in, sand figures out. Give <b>&lt;ChladniPlate /&gt;</b> any sound (a
-              microphone, a call, a text-to-speech stream) and it draws the voice as the patterns
-              sand makes on a vibrating plate. Built as a visual presence for <b>AI voice agents</b>
-              : idle, connecting, listening, talking.
+              Chladni Orb turns sound into the patterns sand makes on a vibrating plate. Give{" "}
+              <b>&lt;ChladniPlate /&gt;</b> a microphone, a call, or a text-to-speech stream and it
+              becomes a calm visual presence for a voice agent. Designed so a coding agent can
+              install it correctly on the first pass.
             </p>
             <div className="hero-actions">
-              <a className="btn primary" href="#use">
-                Quick start →
-              </a>
-              <Button onClick={() => void copyText(AGENT_PROMPT, "prompt")}>
-                {copied === "prompt" ? "Copied" : "Copy Prompt"}
+              <Button variant="primary" onClick={() => void copyText(AGENT_SETUP_PROMPT, "prompt")}>
+                {copied === "prompt" ? "Copied" : "Copy agent prompt"}
               </Button>
-              <a className="btn" href="https://github.com/atharvapatil/chladni-orb">
-                GitHub
+              <a className="btn" href="#/docs/guide/quick-start">
+                Quick start
               </a>
             </div>
           </div>
           <div className="hero-scene">
-            <PlateScene
-              variant="hero"
-              analyser={simVoice}
-              shape="square"
-              sizeCm={30}
-              material="aluminium"
-              idleMotion
-              theme={theme}
-              params={{ listening: { idle: "relax" } }}
-            />
+            <Suspense fallback={<div className="scene-fallback" aria-hidden="true" />}>
+              <PlateScene
+                variant="hero"
+                analyser={simVoice}
+                shape="square"
+                sizeCm={30}
+                material="aluminium"
+                idleMotion
+                theme={theme}
+                params={{ listening: { idle: "relax" } }}
+              />
+            </Suspense>
           </div>
         </section>
 
+        <div className="stage-intro">
+          <p className="eyebrow">Live demo</p>
+          <h2>Sound in, sand figures out.</h2>
+          <p>
+            Press play. A recorded voice or a drum loop drives the plate in the browser; no
+            microphone permission is needed. The sand jumps away from vibrating areas and gathers on
+            the still lines, forming a figure from the sound.
+          </p>
+        </div>
         <section
           className="stage-card"
           style={
@@ -515,56 +467,42 @@ plate.setAnalyser(${analyserExpr});`;
         >
           <div className="stage-plates">
             <div className="plate-pane">
-              <span className="plate-pane-title">Voice</span>
+              <div className="pane-row stage-selectors">
+                <SegmentedControl
+                  ariaLabel="Demo sound type"
+                  options={DEMO_MODE_OPTIONS}
+                  value={demoMode}
+                  onChange={selectDemoMode}
+                />
+                <SegmentedControl
+                  ariaLabel="Plate shape"
+                  options={SHAPE_OPTIONS}
+                  value={params.plate.shape}
+                  onChange={(shape) => applyPatch({ plate: { shape } })}
+                />
+              </div>
               <div className="stage">
                 <ChladniPlate
-                  params={patch}
-                  analyser={voiceSrc.analyser}
+                  params={activePatch}
+                  analyser={activeSrc.analyser}
                   frozen={frozen}
                   onReady={(p) => {
-                    voicePlateRef.current = p;
+                    stagePlateRef.current = p;
                   }}
                 />
               </div>
               <div className="pane-row">
                 <SegmentedControl
-                  ariaLabel="Voice input"
-                  options={DEMOS.voice.sources}
-                  value={voiceSrc.shown}
-                  onChange={voiceSrc.select}
+                  ariaLabel={`${DEMOS[demoMode].label} input`}
+                  options={DEMOS[demoMode].sources}
+                  value={activeSrc.shown}
+                  onChange={activeSrc.select}
                 />
                 <Button
-                  variant={voiceSrc.playing ? "primary" : "default"}
-                  onClick={voiceSrc.toggle}
+                  variant={activeSrc.playing ? "primary" : "default"}
+                  onClick={activeSrc.toggle}
                 >
-                  {voiceSrc.playing ? "■ Stop" : "▶ Play"}
-                </Button>
-              </div>
-            </div>
-            <div className="plate-pane">
-              <span className="plate-pane-title">Music</span>
-              <div className="stage">
-                <ChladniPlate
-                  params={musicPatch}
-                  analyser={musicSrc.analyser}
-                  frozen={frozen}
-                  onReady={(p) => {
-                    musicPlateRef.current = p;
-                  }}
-                />
-              </div>
-              <div className="pane-row">
-                <SegmentedControl
-                  ariaLabel="Music input"
-                  options={DEMOS.music.sources}
-                  value={musicSrc.shown}
-                  onChange={musicSrc.select}
-                />
-                <Button
-                  variant={musicSrc.playing ? "primary" : "default"}
-                  onClick={musicSrc.toggle}
-                >
-                  {musicSrc.playing ? "■ Stop" : "▶ Play"}
+                  {activeSrc.playing ? "■ Stop" : "▶ Play"}
                 </Button>
               </div>
             </div>
@@ -593,113 +531,13 @@ plate.setAnalyser(${analyserExpr});`;
               </span>
             </div>
             <span className="row-actions">
-              <Button
-                onClick={() => {
-                  voicePlateRef.current?.resetSand();
-                  musicPlateRef.current?.resetSand();
-                }}
-              >
-                Reset sand
-              </Button>
+              <Button onClick={() => stagePlateRef.current?.resetSand()}>Reset sand</Button>
               <Button variant={frozen ? "primary" : "default"} onClick={() => setFrozen((f) => !f)}>
                 {frozen ? "Unfreeze" : "Freeze"}
               </Button>
             </span>
           </div>
         </section>
-
-        <h2 id="use" className="sec">
-          Quick start
-        </h2>
-        <p className="sec-sub">
-          Three steps. The code in the last step is live: set up the plate on the stage above and
-          the code updates to match. Copy it and you are done.
-        </p>
-        <Steps
-          steps={[
-            {
-              title: "Install",
-              summary: "One package for React, or the engine on its own.",
-              action: (
-                <Button
-                  onClick={() => void copyText("npm i chladni-orb chladni-orb-core", "install2")}
-                >
-                  {copied === "install2" ? "Copied" : "Copy"}
-                </Button>
-              ),
-              body: (
-                <>
-                  <p>
-                    <code>chladni-orb</code> is the component; it re-exports everything from{" "}
-                    <code>chladni-orb-core</code>, the framework-free engine.
-                  </p>
-                  <pre>
-                    <code>{`npm i chladni-orb chladni-orb-core
-# engine only, no React:
-npm i chladni-orb-core`}</code>
-                  </pre>
-                </>
-              ),
-            },
-            {
-              title: "Give it a voice",
-              summary: "Any Web Audio AnalyserNode: a mic, a call, playback, or the demo voice.",
-              body: (
-                <>
-                  <p>
-                    Anything that is, or behaves like, a Web Audio <code>AnalyserNode</code>. The
-                    helpers set it up with the right FFT size.
-                  </p>
-                  <pre>
-                    <code>{`import {
-  createMicAnalyser, createElementAnalyser, SimulatedVoice,
-} from "chladni-orb";
-
-const mic = await createMicAnalyser();      // the caller
-const tts = createElementAnalyser(audioEl); // the agent's playback
-const demo = new SimulatedVoice();          // no audio at all
-
-// or your own AnalyserNode on any stream:
-node.fftSize = 8192;
-node.smoothingTimeConstant = 0.5;`}</code>
-                  </pre>
-                </>
-              ),
-            },
-            {
-              title: "Render it",
-              summary: "Live code: it follows the stage and presets. Copy and paste.",
-              action: (
-                <Button onClick={() => void copyText(snippet, "snippet")}>
-                  {copied === "snippet" ? "Copied" : "Copy code"}
-                </Button>
-              ),
-              body: (
-                <>
-                  <div className="snippet-tabs">
-                    <SegmentedControl
-                      ariaLabel="Snippet language"
-                      size="small"
-                      options={[
-                        { value: "react", label: "React" },
-                        { value: "vanilla", label: "Vanilla TS" },
-                      ]}
-                      value={snippetLang}
-                      onChange={setSnippetLang}
-                    />
-                    <span className="live">
-                      <i />
-                      live, follows the stage and presets
-                    </span>
-                  </div>
-                  <pre>
-                    <code>{snippet}</code>
-                  </pre>
-                </>
-              ),
-            },
-          ]}
-        />
 
         <h2 id="states" className="sec">
           One plate, four states
@@ -711,7 +549,7 @@ node.smoothingTimeConstant = 0.5;`}</code>
         </p>
         <div className="how" style={plateRadiusStyle}>
           {PLATE_STATES.map((s) => (
-            <figure key={s.id} className={`state-${s.id}`}>
+            <figure key={s.id} className={`state-card state-${s.id}`}>
               <ChladniPlate
                 params={withStageLook({})}
                 analyser={simVoice}
@@ -721,7 +559,6 @@ node.smoothingTimeConstant = 0.5;`}</code>
               />
               <figcaption>
                 <b>{s.name}</b>
-                {s.cap}
               </figcaption>
             </figure>
           ))}
@@ -731,8 +568,8 @@ node.smoothingTimeConstant = 0.5;`}</code>
           Start from a scene
         </h2>
         <p className="sec-sub">
-          Click one to load it on the stage. The quick-start code updates to match. Each is a plain{" "}
-          <code>params</code> object you can also import from <code>PRESETS</code>.
+          Click one to load it on the stage. Each is a plain <code>params</code> object you can also
+          import from <code>PRESETS</code>.
         </p>
         <div className="presets">
           {Object.entries(PRESETS).map(([key, p]) => (
@@ -745,6 +582,8 @@ node.smoothingTimeConstant = 0.5;`}</code>
                   } as DeepPartial<ChladniParams>
                 }
                 analyser={simVoice}
+                fieldResolution={128}
+                particleTexSize={128}
               />
               <b>{p.label}</b>
               <span>{p.description}</span>
@@ -791,15 +630,14 @@ node.smoothingTimeConstant = 0.5;`}</code>
           moves, how it is drawn.
         </p>
         <div className="param-index">
-          <ol className="pi-grid">
-            {PARAM_INDEX.map((it, i) => (
+          <ul className="pi-grid">
+            {PARAM_INDEX.map((it) => (
               <li className="pi" key={it.name}>
-                <span className="pi-num">{String(i + 1).padStart(2, "0")}</span>
                 <code>{it.name}</code>
                 <p>{it.desc}</p>
               </li>
             ))}
-          </ol>
+          </ul>
           <p className="pi-foot">
             Plus {ALL_ENTRIES.length - PARAM_INDEX.length} more props and parameters — every one has
             a live playground and a copyable example <a href="#/docs">in the docs →</a>
@@ -848,9 +686,10 @@ node.smoothingTimeConstant = 0.5;`}</code>
         )}
       </main>
       <footer>
-        <span>chladni · MIT</span>
+        <span>chladni orb · MIT</span>
         <span>
-          <a href="#use">Quick start</a> · <a href="#/docs">Docs</a> · <a href="#/demo">Demo</a> ·{" "}
+          <a href="#/docs/guide/quick-start">Quick start</a> · <a href="#/docs">Docs</a> ·{" "}
+          <a href="#/demo">Demo</a> · <a href="#/agents">Agents</a> ·{" "}
           <a href="https://github.com/atharvapatil/chladni-orb">GitHub</a>
         </span>
       </footer>

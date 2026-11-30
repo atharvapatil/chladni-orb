@@ -1,0 +1,26 @@
+# Chladni Orb
+
+> A voice-reactive Chladni plate for the web: sound in, sand figures out. Use it as a living visual presence for AI voice agents. It is designed for coding agents to integrate correctly through explicit contracts, typed parameters, presets, and machine-readable documentation.
+
+## Canonical links
+
+- [Agent integration guide](https://atharvapatil.github.io/chladni-orb/#/agents): copyable setup and review prompts for coding agents
+- [Full agent manual](https://atharvapatil.github.io/chladni-orb/llms-full.txt): complete integration instructions and API contract
+- [Structured metadata](https://atharvapatil.github.io/chladni-orb/agent.json): package choice, workflow, state contract, schema, defaults, and presets as JSON
+- [Interactive documentation](https://atharvapatil.github.io/chladni-orb/#/docs): every prop and parameter with a live plate
+- [Live demo](https://atharvapatil.github.io/chladni-orb/#/demo): interactive 3D plate with voice, speech, drums, tone, and microphone inputs
+- [Repository](https://github.com/atharvapatil/chladni-orb): source, issues, and release history
+
+## Package choice
+
+- Use `chladni-orb` when the host project uses React 18 or newer. Install with `npm install chladni-orb`.
+- Use `chladni-orb-core` when the host project does not use React or owns the canvas imperatively. Install with `npm install chladni-orb-core`.
+
+## Critical integration facts
+
+- Browser requirement: WebGL2. Microphone input additionally requires HTTPS or localhost and a user gesture.
+- Audio input is any Web Audio `AnalyserNode`-compatible object. Prefer `createMicAnalyser`, `createElementAnalyser`, an existing analyser, or `SimulatedVoice` for development.
+- Voice-agent state is explicit: `idle`, `connecting`, `listening`, or `talking`.
+- In React, `params` is authoritative: it is merged over `DEFAULT_PARAMS`, so removing a key restores the default.
+- For a calm idle presence, use `params={{ listening: { idle: "relax" } }}`.
+- Read `node_modules/chladni-orb/README.md` or `llms-full.txt` before inventing additional API usage.

@@ -1,28 +1,40 @@
 # chladni-orb
 
-React wrapper for [`chladni-orb-core`](../core) — the voice-reactive Chladni
-plate engine — as a `<ChladniPlate />` canvas component plus a
-`useChladniPlate` hook for the imperative handle.
+A living sand figure for AI voice interfaces. `chladni-orb` is the React
+wrapper for [`chladni-orb-core`](../core), the voice-reactive Chladni plate
+engine: sound in, sand figures out.
+
+Use it when an AI voice agent, call interface, or audio product needs a calm
+visual presence that is more physical than a waveform. The same plate has
+explicit `idle`, `connecting`, `listening`, and `talking` states.
+
+- [Interactive docs and live examples](https://atharvapatil.github.io/chladni-orb/#/docs)
+- [3D demo](https://atharvapatil.github.io/chladni-orb/#/demo)
+- [Coding-agent integration guide](https://atharvapatil.github.io/chladni-orb/#/agents)
+- [llms-full.txt](https://atharvapatil.github.io/chladni-orb/llms-full.txt)
 
 ## Install
 
 ```sh
 npm install chladni-orb
-# the engine is a dependency; install it directly for its helpers/types
-npm install chladni-orb-core
 ```
+
+The engine is a dependency of this package and everything important is
+re-exported, so React applications normally do not need to install
+`chladni-orb-core` directly.
 
 ## Usage
 
 ```tsx
 import { ChladniPlate, SimulatedVoice, PRESETS } from "chladni-orb";
 
+const demoVoice = new SimulatedVoice();
+
 function Demo() {
   return (
     <ChladniPlate
       params={PRESETS["voice"].params} // DeepPartial<ChladniParams>, authoritative diff over defaults
-      analyser={new SimulatedVoice()} // SpectrumSource | AnalyserNode | null
-      state="talking" // idle | connecting | listening | talking
+      analyser={demoVoice} // SpectrumSource | AnalyserNode | null
       state="talking" // idle | connecting | listening | talking
       frozen={false}
       style={{ width: 480, aspectRatio: 1 }}
@@ -43,6 +55,42 @@ Everything the component needs is re-exported (`ChladniParams`,
 `DEFAULT_PARAMS`, `PARAM_SCHEMA`, `SpectrumSource`, `SimulatedVoice`,
 `createMicAnalyser`, `createElementAnalyser`, `PRESETS`, …), so React
 apps only need this package.
+
+## Voice-agent states
+
+Map the host call lifecycle to one prop. The quiet states do not require
+disconnecting the audio source, and the sand carries across transitions.
+
+```tsx
+<ChladniPlate analyser={agentAudio} state={state} />
+```
+
+| State        | Use                                                   |
+| ------------ | ----------------------------------------------------- |
+| `idle`       | Before a call; the plate rests                        |
+| `connecting` | Dialing or establishing the call                      |
+| `listening`  | The caller or user is speaking                        |
+| `talking`    | The agent is speaking and its voice drives the figure |
+
+For a calm resting state when audio stops, include:
+
+```tsx
+params={{ listening: { idle: "relax" } }}
+```
+
+## For coding agents
+
+This package is designed to be installed by AI coding agents without
+guesswork. Use the canonical integration prompt and machine-readable manual:
+
+- [Agent integration guide](https://atharvapatil.github.io/chladni-orb/#/agents)
+- [llms.txt](https://atharvapatil.github.io/chladni-orb/llms.txt)
+- [llms-full.txt](https://atharvapatil.github.io/chladni-orb/llms-full.txt)
+- [agent.json](https://atharvapatil.github.io/chladni-orb/agent.json)
+
+The short version: render with `SimulatedVoice` first, wire the host agent
+lifecycle to `state`, connect real audio through an `AnalyserNode`, clean up
+audio resources, and verify `plate.supported` for unsupported browsers.
 
 ## `<ChladniPlate />` props
 

@@ -7,6 +7,7 @@ import {
 } from "chladni-orb";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../components/Button";
+import { SiteHeader } from "../components/SiteHeader";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { Slider } from "../components/Slider";
 import { renderSampleBuffer } from "../sample";
@@ -57,6 +58,7 @@ export function DemoPage() {
   const [sizeCm, setSizeCm] = useState(30);
   const [material, setMaterial] = useState<MaterialId>("aluminium");
   const [mode, setMode] = useState<ModeId>("orb");
+  const [showAdvanced, setShowAdvanced] = useState(() => window.innerWidth > 760);
   const [readout, setReadout] = useState<{ hz: number | null; energy: number }>({
     hz: null,
     energy: 0,
@@ -214,25 +216,7 @@ export function DemoPage() {
 
   return (
     <div className="demo">
-      <header className="nav">
-        <a className="brand" href="#top">
-          chladni
-        </a>
-        <nav>
-          <a href="#use">Quick start</a>
-          <a href="#/docs">Docs</a>
-          <a href="#/demo">Demo</a>
-        </nav>
-        <div className="nav-right">
-          <a href="https://github.com/atharvapatil/chladni-orb">GitHub</a>
-          <Button
-            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-            onClick={toggleTheme}
-          >
-            {theme === "dark" ? "☀ Light" : "☾ Dark"}
-          </Button>
-        </div>
-      </header>
+      <SiteHeader theme={theme} onToggleTheme={toggleTheme} active="demo" />
 
       <div className="demo-stage">
         <PlateScene
@@ -251,11 +235,14 @@ export function DemoPage() {
       </div>
 
       <div className="demo-hint">
+        <b>A plate that listens.</b>
         <p>
-          Drag the camera. Click the plate for fresh sand. Drag the driver to move the drive point.
+          Sound shakes the plate. Sand leaves the moving parts and gathers on the still lines. Press
+          play, then drag the camera, click the plate for fresh sand, or drag the metal driver.
         </p>
         <p className="demo-readout">
-          {readout.hz !== null ? `${readout.hz} Hz` : "— Hz"} · energy {readout.energy.toFixed(2)}
+          strongest note {readout.hz !== null ? `${readout.hz} Hz` : "—"} · energy{" "}
+          {readout.energy.toFixed(2)}
         </p>
       </div>
 
@@ -282,16 +269,25 @@ export function DemoPage() {
             ariaLabel="Audio source"
             size="small"
             options={[
-              { value: "voice", label: "Voice" },
-              { value: "speech", label: "Speech" },
+              { value: "voice", label: "Pretend voice" },
+              { value: "speech", label: "Spoken voice" },
               { value: "sample", label: "Drums" },
-              { value: "tone", label: "Tone" },
-              { value: "microphone", label: "Mic" },
+              { value: "tone", label: "Pure tone" },
+              { value: "microphone", label: "Your mic" },
             ]}
             value={source}
             onChange={selectSource}
           />
-          <Button onClick={togglePlay}>{playing ? "Stop" : "Play"}</Button>
+        </div>
+        <div className="demo-row demo-play-row">
+          <Button variant="primary" onClick={togglePlay}>
+            {playing ? "Stop" : "Play"}
+          </Button>
+          <span className="demo-mode-hint">
+            {source === "microphone"
+              ? "Your browser will ask for microphone permission."
+              : "No microphone permission needed."}
+          </span>
         </div>
         {source === "tone" && (
           <div className="demo-row">
@@ -307,35 +303,44 @@ export function DemoPage() {
             <span className="demo-readout">{toneHz} Hz</span>
           </div>
         )}
-        <div className="demo-row">
-          <SegmentedControl
-            ariaLabel="Plate shape"
-            size="small"
-            options={["circle", "square", "diamond"]}
-            value={shape}
-            onChange={setShape}
-          />
-          <Slider
-            ariaLabel="Plate size"
-            min={15}
-            max={60}
-            step={1}
-            value={sizeCm}
-            onChange={setSizeCm}
-            width={120}
-          />
-          <span className="demo-readout">{sizeCm} cm</span>
-        </div>
-        <div className="demo-row">
-          <SegmentedControl
-            ariaLabel="Plate material"
-            size="small"
-            options={MATERIALS}
-            value={material}
-            onChange={setMaterial}
-          />
+        <div className="demo-row demo-advanced-toggle">
+          <Button onClick={() => setShowAdvanced((v) => !v)}>
+            {showAdvanced ? "Hide plate tuning" : "Tune the plate"}
+          </Button>
           <Button onClick={() => handleRef.current?.resetSand()}>Fresh sand</Button>
         </div>
+        {showAdvanced && (
+          <div className="demo-advanced">
+            <div className="demo-row">
+              <SegmentedControl
+                ariaLabel="Plate shape"
+                size="small"
+                options={["circle", "square", "diamond"]}
+                value={shape}
+                onChange={setShape}
+              />
+              <Slider
+                ariaLabel="Plate size"
+                min={15}
+                max={60}
+                step={1}
+                value={sizeCm}
+                onChange={setSizeCm}
+                width={120}
+              />
+              <span className="demo-readout">{sizeCm} cm</span>
+            </div>
+            <div className="demo-row">
+              <SegmentedControl
+                ariaLabel="Plate material"
+                size="small"
+                options={MATERIALS}
+                value={material}
+                onChange={setMaterial}
+              />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -322,7 +322,7 @@
 .orb-changes {
   border: 1px solid var(--edge);
   border-radius: 12px;
-  background: var(--panel);
+  background: var(--card-bg);
   padding: 10px 12px 12px;
   margin-bottom: 12px;
 }
@@ -465,7 +465,7 @@
 .detail-tip {
   border: 1px solid var(--edge);
   border-radius: 10px;
-  background: var(--panel);
+  background: var(--card-bg);
   padding: 12px 14px;
   margin: 12px 0 6px;
 }
@@ -563,8 +563,26 @@
   .docs-top .nav-right {
     display: none;
   }
+  .docs-top {
+    gap: 9px;
+    padding: 10px 14px;
+  }
+
   .docs-search {
-    width: 140px;
+    order: 2;
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    margin-left: auto;
+  }
+
+  .docs-menu {
+    order: 3;
+    margin-left: 0;
+  }
+
+  .docs-top .brand-word {
+    font-size: 16px;
   }
   .docs-nav {
     display: none;

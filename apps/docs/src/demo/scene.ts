@@ -40,9 +40,9 @@ const SAND_GAP = 0.0012;
 // square of side plane/1.35 (see FIELD_FRAG shape==5 in core shaders.ts)
 const DIAMOND_SCALE = 1 / 1.35;
 
-const THEME_BG: Record<SceneTheme, number> = { dark: 0x050506, light: 0xececea };
-const THEME_WALL: Record<SceneTheme, number> = { dark: 0x0a0a0d, light: 0xdcdcd8 };
-const THEME_FLOOR: Record<SceneTheme, number> = { dark: 0x0b0b0d, light: 0xbdbdb8 };
+const THEME_BG: Record<SceneTheme, number> = { dark: 0x101416, light: 0xeef0ea };
+const THEME_WALL: Record<SceneTheme, number> = { dark: 0x171d20, light: 0xd8e0db };
+const THEME_FLOOR: Record<SceneTheme, number> = { dark: 0x0b0f11, light: 0xbec8c3 };
 
 // plate centre height: table top + driver body + rod + half the plate
 const PLATE_Y = TABLE_TOP_Y + DRIVER_BODY_H + ROD_LEN + PLATE_THICKNESS / 2;
@@ -72,14 +72,14 @@ function brushedRoughness(): THREE.CanvasTexture {
   return t;
 }
 
-/** 512×256 procedural dark walnut: fine grain streaks over a deep brown base, plus a matching
- *  grayscale roughness map from the same streaks */
-function woodTextures(): { map: THREE.CanvasTexture; rough: THREE.CanvasTexture } {
+/** 512×256 procedural machined bench metal: straight brushed streaks over a
+ *  graphite base, plus a matching grayscale roughness map */
+function benchTextures(): { map: THREE.CanvasTexture; rough: THREE.CanvasTexture } {
   const c = document.createElement("canvas");
   c.width = 512;
   c.height = 256;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#4a2e1d";
+  g.fillStyle = "#252b2e";
   g.fillRect(0, 0, 512, 256);
   const r = document.createElement("canvas");
   r.width = 512;
@@ -89,14 +89,13 @@ function woodTextures(): { map: THREE.CanvasTexture; rough: THREE.CanvasTexture 
   rg.fillRect(0, 0, 512, 256);
   for (let i = 0; i < 160; i++) {
     const y = Math.random() * 256;
-    const amp = 1 + Math.random() * 4;
+    const amp = 0.2 + Math.random() * 1.2;
     const per = 60 + Math.random() * 200;
     const ph = Math.random() * Math.PI * 2;
     const dark = Math.random() < 0.65;
     const a = 0.05 + Math.random() * 0.12;
-    const hue = 18 + Math.random() * 10;
-    const lum = dark ? 8 + Math.random() * 8 : 28 + Math.random() * 12;
-    g.strokeStyle = `hsla(${hue}, 40%, ${lum}%, ${a})`;
+    const lum = dark ? 9 + Math.random() * 8 : 32 + Math.random() * 15;
+    g.strokeStyle = `hsla(190, 8%, ${lum}%, ${a})`;
     rg.strokeStyle = dark ? `rgba(60,60,60,${a})` : `rgba(200,200,200,${a})`;
     const lw = 0.5 + Math.random() * 1.6;
     g.lineWidth = lw;
@@ -289,19 +288,19 @@ export function createDemoScene(container: HTMLElement, opts: DemoSceneOptions):
     scene.add(sun);
   } else {
     scene.add(new THREE.HemisphereLight(0xffffff, 0x1a1a22, 0.12));
-    // one tight warm key pooled on the plate, so everything else falls away
-    const key = new THREE.SpotLight(0xffe9c4, 22, 6, Math.PI / 11, 0.7, 1.8);
+    // one tight cool key pooled on the plate, like a laboratory inspection lamp
+    const key = new THREE.SpotLight(0xe9f5ff, 22, 6, Math.PI / 11, 0.7, 1.8);
     key.position.set(0.35, 2.1, 0.55);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.bias = -0.0005;
     key.target = keyTarget;
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0xffc98a, 0.12);
+    const fill = new THREE.DirectionalLight(0x8fc3d2, 0.16);
     fill.position.set(-1.5, 1.2, -0.8);
     scene.add(fill);
-    // warm amber rim from behind to pick out the plate edge against the dark
-    const rim = new THREE.SpotLight(0xffb45a, 9, 5, Math.PI / 7, 0.8, 1.6);
+    // restrained signal-red rim from behind to pick out the plate edge
+    const rim = new THREE.SpotLight(0xd95536, 1.4, 5, Math.PI / 10, 0.8, 1.8);
     rim.position.set(-0.9, 1.4, -1.1);
     rim.target = keyTarget;
     scene.add(rim);
@@ -322,7 +321,7 @@ export function createDemoScene(container: HTMLElement, opts: DemoSceneOptions):
         roughness: 1,
         metalness: 0,
       });
-  let woodTex: { map: THREE.CanvasTexture; rough: THREE.CanvasTexture } | null = null;
+  let benchTex: { map: THREE.CanvasTexture; rough: THREE.CanvasTexture } | null = null;
   if (hero) {
     // invisible catcher so the driver/plate still grounds itself with a shadow
     const catcher = new THREE.Mesh(
@@ -344,15 +343,15 @@ export function createDemoScene(container: HTMLElement, opts: DemoSceneOptions):
     wall.receiveShadow = true;
     scene.add(wall);
 
-    woodTex = woodTextures();
-    const wood = new THREE.MeshStandardMaterial({
-      map: woodTex.map,
-      roughnessMap: woodTex.rough,
+    benchTex = benchTextures();
+    const bench = new THREE.MeshStandardMaterial({
+      map: benchTex.map,
+      roughnessMap: benchTex.rough,
       color: 0xffffff,
-      roughness: 0.6,
-      metalness: 0,
+      roughness: 0.48,
+      metalness: 0.55,
     });
-    const top = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.04, 2.7), wood);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.04, 2.7), bench);
     top.position.y = TABLE_TOP_Y - 0.02;
     top.castShadow = top.receiveShadow = true;
     scene.add(top);
@@ -364,7 +363,7 @@ export function createDemoScene(container: HTMLElement, opts: DemoSceneOptions):
       [1.95, 1.2],
     ];
     for (const [lx, lz] of legPositions) {
-      const leg = new THREE.Mesh(legGeo, wood);
+      const leg = new THREE.Mesh(legGeo, bench);
       leg.position.set(lx, (TABLE_TOP_Y - 0.04) / 2, lz);
       leg.castShadow = leg.receiveShadow = true;
       scene.add(leg);
@@ -714,6 +713,13 @@ export function createDemoScene(container: HTMLElement, opts: DemoSceneOptions):
     if (w === 0 || h === 0) return;
     renderer.setSize(w, h);
     camera.aspect = w / h;
+    // narrow screens crop a square plate at the desktop distance. Pull back
+    // along the current view direction so the whole instrument stays visible.
+    const baseDistance = hero ? 0.78 : 0.86;
+    const fit = Math.min(1, camera.aspect / 0.75);
+    const distance = baseDistance / fit;
+    const direction = camera.position.clone().sub(controls.target).normalize();
+    camera.position.copy(controls.target).addScaledVector(direction, distance);
     camera.updateProjectionMatrix();
   };
   const ro = new ResizeObserver(resize);
@@ -803,8 +809,8 @@ export function createDemoScene(container: HTMLElement, opts: DemoSceneOptions):
       for (const t of [bodyTex.map, bodyTex.rough, bodyTex.bump, coneTex.map, coneTex.bump]) {
         t.dispose();
       }
-      woodTex?.map.dispose();
-      woodTex?.rough.dispose();
+      benchTex?.map.dispose();
+      benchTex?.rough.dispose();
       for (const m of Object.values(plateMats)) m.dispose();
       sandTex.dispose();
       envTex.dispose();

@@ -27,6 +27,7 @@ pnpm format:check     # prettier --check .
 pnpm dev              # docs playground dev server
 pnpm changeset        # add a changeset
 pnpm release          # build + changeset publish
+pnpm generate:agent-docs  # regenerate llms-full.txt + agent.json from built core
 ```
 
 ## Conventions
@@ -41,7 +42,7 @@ pnpm release          # build + changeset publish
 - Dependencies are pinned to exact versions; prefer releases ≥7 days old.
 - `chladni-orb` depends on `chladni-orb-core` via `workspace:*`;
   react is a peer dependency (>=18).
-- Docs site base path is set by `VITE_BASE` (CI uses `/chladni/` for
+- Docs site base path is set by `VITE_BASE` (CI uses `/chladni-orb/` for
   GitHub Pages).
 
 ## Phase status
@@ -49,3 +50,14 @@ pnpm release          # build + changeset publish
 Phases 0-6 done, including Phase 5 Lab model (exact free-edge circle +
 Rayleigh–Ritz rectangle, mode atlas). Repository: https://github.com/atharvapatil/chladni-orb,
 docs at https://atharvapatil.github.io/chladni-orb/.
+
+## Launch/agent-facing surface
+
+The docs site is coding-agent-first. When public API behavior changes, keep
+these synchronized: `apps/docs/src/agent.ts` (copyable prompts),
+`apps/docs/public/llms.txt`, `apps/docs/public/llms-full.txt`,
+`apps/docs/public/agent.json`, package READMEs, and the interactive docs.
+`agent.json` and the parameter table in `llms-full.txt` are generated from
+`PARAM_SCHEMA` by `pnpm generate:agent-docs` (build the core package first);
+edit `apps/docs/agent-docs/llms-full.template.md` for prose changes. The
+production docs URL is `https://atharvapatil.github.io/chladni-orb/`.

@@ -422,12 +422,12 @@ const PROP_ENTRIES: DocEntry[] = [
     name: "params",
     label: "Start from a preset",
     summary: "All the plate's settings, in one object.",
-    accepts: "an object with any of the keys in the groups on the left",
+    accepts: "an object with any of the keys in the parameter groups",
     def: "DEFAULT_PARAMS",
     effect: [
       "Everything about the plate that is not the sound: shape, physics and paint. You only write the keys you want to change. Everything else uses the default.",
       "A key written as plate.shape in these docs means { plate: { shape } } in the object.",
-      "Presets are ready-made params objects. Pick one here and its values are loaded into the plate and into the code on the right, so you can see exactly what it sets.",
+      "Presets are ready-made params objects. Pick one here and its values are loaded into the plate and into the live code panel, so you can see exactly what it sets.",
     ],
     control: {
       kind: "enum",

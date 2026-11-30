@@ -1,14 +1,29 @@
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
+import { AgentsPage } from "./AgentsPage";
 import { App } from "./App";
-import { DemoPage } from "./demo/DemoPage";
 import { DocsPage } from "./docs/DocsPage";
 import { useRoute } from "./site";
+
+const DemoPage = lazy(() => import("./demo/DemoPage").then((m) => ({ default: m.DemoPage })));
 
 function Root() {
   const hash = useRoute();
   if (hash.startsWith("#/docs")) return <DocsPage hash={hash} />;
-  if (hash.startsWith("#/demo")) return <DemoPage />;
+  if (hash.startsWith("#/demo")) {
+    return (
+      <Suspense
+        fallback={
+          <div className="route-loading" role="status">
+            Loading the 3D demo…
+          </div>
+        }
+      >
+        <DemoPage />
+      </Suspense>
+    );
+  }
+  if (hash.startsWith("#/agents")) return <AgentsPage />;
   return <App />;
 }
 

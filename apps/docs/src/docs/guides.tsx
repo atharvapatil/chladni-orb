@@ -1,4 +1,5 @@
 import { PRESETS } from "chladni-orb";
+import { AGENT_SETUP_PROMPT } from "../agent";
 import type { ReactNode } from "react";
 import { Steps } from "../components/Steps";
 
@@ -91,7 +92,7 @@ export const GUIDES: Guide[] = [
               summary: "One package for React, or the engine on its own.",
               body: (
                 <pre>
-                  <code>{`npm i chladni-orb chladni-orb-core
+                  <code>{`npm i chladni-orb
 # engine only, no React:
 npm i chladni-orb-core`}</code>
                 </pre>
@@ -153,12 +154,8 @@ plate.setAnalyser(mic.analyser);`}</code>
             Wire the call up with the <a href="#/docs/guide/states">state</a> prop.
           </li>
           <li>
-            Pick a <a href="#/docs/guide/presets">preset</a> or tune the look on the right and copy
-            the code it produces.
-          </li>
-          <li>
-            The home page's <a href="#use">Quick start</a> has a live version of step 3 that follows
-            the stage.
+            Pick a <a href="#/docs/guide/presets">preset</a> or tune the look in the live panel and
+            copy the code it produces.
           </li>
         </ul>
       </>
@@ -223,8 +220,49 @@ plate.setAnalyser(agentAudio);
 plate.setState("connecting");`}</code>
         </pre>
         <p>
-          Try the states on the plate to the right, or read the{" "}
-          <a href="#/docs/prop.state">state prop</a> entry.
+          Try the states on the live plate, or read the <a href="#/docs/prop.state">state prop</a>{" "}
+          entry.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "coding-agents",
+    title: "For coding agents",
+    summary: "How to hand installation and review to an AI coding agent without guesswork.",
+    body: (
+      <>
+        <p>
+          Chladni Orb is agent-ready: the integration contract is explicit, the API is typed, and
+          the site publishes machine-readable documentation. The best way to integrate it is to give
+          your coding agent a complete brief rather than a one-line request.
+        </p>
+        <h3>Use the setup prompt</h3>
+        <p>
+          Copy the prompt below into your coding agent inside the target project. It tells the agent
+          how to choose the package, connect audio, wire the voice-agent states, handle unsupported
+          browsers, and verify the result.
+        </p>
+        <pre>
+          <code>{AGENT_SETUP_PROMPT}</code>
+        </pre>
+        <h3>Machine-readable documentation</h3>
+        <ul>
+          <li>
+            <a href={`${import.meta.env.BASE_URL}llms.txt`}>llms.txt</a>: short canonical index.
+          </li>
+          <li>
+            <a href={`${import.meta.env.BASE_URL}llms-full.txt`}>llms-full.txt</a>: the full
+            integration manual.
+          </li>
+          <li>
+            <a href={`${import.meta.env.BASE_URL}agent.json`}>agent.json</a>: structured schema,
+            presets, defaults, contracts, and workflow.
+          </li>
+        </ul>
+        <p>
+          The <a href="#/agents">agent integration page</a> also includes a review prompt for a
+          second-pass audit before launch.
         </p>
       </>
     ),
@@ -263,8 +301,7 @@ plate.setState("connecting");`}</code>
           </section>
         ))}
         <p>
-          To load one onto the plate on the right, use the <a href="#/docs/prop.params">params</a>{" "}
-          control.
+          To load one onto the live plate, use the <a href="#/docs/prop.params">params</a> control.
         </p>
       </>
     ),
