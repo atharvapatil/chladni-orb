@@ -98,19 +98,11 @@ const PLATE_STATES = [
   { id: "talking", name: "Talking" },
 ] as const;
 
-type DemoMode = "voice" | "music";
+type DemoTuning = "voice" | "music";
 
-/** Stage demo presets: plate tuned for the job, plus the inputs it offers. */
-const DEMOS: Record<
-  DemoMode,
-  { label: string; sources: { value: string; label: string }[]; params: DeepPartial<ChladniParams> }
-> = {
+/** Stage demo tunings: speech gets articulated petals, drums get a resonant free plate. */
+const DEMOS: Record<DemoTuning, { params: DeepPartial<ChladniParams> }> = {
   voice: {
-    label: "Voice",
-    sources: [
-      { value: "speech", label: "Speech" },
-      { value: "microphone", label: "Microphone" },
-    ],
     // thin, slow plate driven off centre — spokes and petals for speech
     params: {
       plate: {
@@ -125,36 +117,74 @@ const DEMOS: Record<
     },
   },
   music: {
-    label: "Music",
-    sources: [
-      { value: "sample", label: "Drums" },
-      { value: "microphone", label: "Microphone" },
-    ],
-    // pure membrane, more partials and a faster decay — lively across the band
+    // off-centre free plate with a fast decay — lively across the band
     params: {
-      plate: { shape: "circle", size: 25 },
-      studio: { elasticity: 0, tension: 8000 },
-      listening: { idle: "relax", partials: 24, decay: 200, floor: -60 },
+      plate: {
+        shape: "circle",
+        drive: "exciter",
+        size: 40,
+        exciterAmount: 0.9,
+        exciterX: 0.35,
+        exciterY: 0.2,
+        model: "lab",
+      },
+      listening: { idle: "relax", partials: 12, decay: 200, floor: -60 },
     },
   },
 };
 
-const DEMO_MODE_OPTIONS = [
-  { value: "voice", label: "Voice" },
-  { value: "music", label: "Music" },
+const STAGE_INPUT_OPTIONS = [
+  { value: "speech", label: "Speech" },
+  { value: "sample", label: "Drums" },
+  { value: "microphone", label: "Microphone" },
 ] as const;
 
+type StageInput = (typeof STAGE_INPUT_OPTIONS)[number]["value"];
+
 const SHAPE_OPTIONS = [
-  { value: "circle", label: "Circle" },
-  { value: "square", label: "Square" },
-  { value: "diamond", label: "Diamond" },
+  {
+    value: "circle",
+    label: (
+      <>
+        <span className="shape-glyph shape-circle" aria-hidden="true" />
+        Circle
+      </>
+    ),
+  },
+  {
+    value: "square",
+    label: (
+      <>
+        <span className="shape-glyph shape-square" aria-hidden="true" />
+        Square
+      </>
+    ),
+  },
+  {
+    value: "diamond",
+    label: (
+      <>
+        <span className="shape-glyph shape-diamond" aria-hidden="true" />
+        Diamond
+      </>
+    ),
+  },
+] as const;
+
+const COLOR_SWATCHES = [
+  { name: "Instrument", plateColor: "#151b1e", color: "#e9eee9" },
+  { name: "Enamel", plateColor: "#e5e9e2", color: "#263235" },
+  { name: "Blueprint", plateColor: "#102a3c", color: "#a8d8f0" },
+  { name: "Ember", plateColor: "#1a1210", color: "#e56b4d" },
 ] as const;
 
 /** One plate's audio input: which source is chosen, which is live, play/stop. */
-function usePlateSource(initialSel: string) {
+function usePlateSource<T extends string>(initialSel: T) {
   const [analyser, setAnalyser] = useState<SpectrumSource | AnalyserNode | null>(null);
-  const [sel, setSel] = useState(initialSel);
-  const [active, setActive] = useState<string | null>(null);
+  const [sel, setSel] = useState<T>(initialSel);
+  const [active, setActive] = useState<T | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [inputError, setInputError] = useState<string | null>(null);
   const stopRef = useRef<(() => void) | null>(null);
   const genRef = useRef(0);
 
@@ -164,14 +194,17 @@ function usePlateSource(initialSel: string) {
     stopRef.current = null;
     setAnalyser(null);
     setActive(null);
+    setLoading(false);
   }, []);
 
   const start = useCallback(
-    async (v: string) => {
+    async (v: T) => {
       stop();
+      setInputError(null);
+      setLoading(true);
       const gen = genRef.current;
-      if (v === "microphone") {
-        try {
+      try {
+        if (v === "microphone") {
           const h = await createMicAnalyser();
           if (genRef.current !== gen) {
             h.stop();
@@ -179,57 +212,70 @@ function usePlateSource(initialSel: string) {
             return;
           }
           setAnalyser(h.analyser);
-          setActive("microphone");
+          setActive(v);
           stopRef.current = () => {
             h.stop();
             void h.context.close();
           };
-        } catch {
-          // mic denied or unavailable — stay stopped
+          return;
         }
-        return;
+        const ctx = new AudioContext();
+        const buffer = v === "sample" ? await renderSampleBuffer() : await loadSpeech(ctx);
+        if (genRef.current !== gen) {
+          void ctx.close();
+          return;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.loop = true;
+        const a = ctx.createAnalyser();
+        a.fftSize = 8192;
+        a.smoothingTimeConstant = 0.5;
+        src.connect(a);
+        a.connect(ctx.destination);
+        src.start();
+        setAnalyser(a);
+        setActive(v);
+        stopRef.current = () => {
+          src.stop();
+          void ctx.close();
+        };
+      } catch {
+        if (genRef.current === gen) {
+          setInputError(
+            v === "microphone"
+              ? "Microphone unavailable — check browser permission."
+              : "This sound could not be started.",
+          );
+        }
+      } finally {
+        if (genRef.current === gen) setLoading(false);
       }
-      const ctx = new AudioContext();
-      const buffer = v === "sample" ? await renderSampleBuffer() : await loadSpeech(ctx);
-      if (genRef.current !== gen) {
-        void ctx.close();
-        return;
-      }
-      const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.loop = true;
-      const a = ctx.createAnalyser();
-      a.fftSize = 8192;
-      a.smoothingTimeConstant = 0.5;
-      src.connect(a);
-      a.connect(ctx.destination);
-      src.start();
-      setAnalyser(a);
-      setActive(v);
-      stopRef.current = () => {
-        src.stop();
-        void ctx.close();
-      };
     },
     [stop],
   );
 
   const select = useCallback(
-    (v: string) => {
+    (v: T) => {
+      const restartWhileLoading = loading && active === null && v !== sel;
       setSel(v);
-      if (active !== null && active !== v) void start(v);
+      setInputError(null);
+      if ((active !== null && active !== v) || restartWhileLoading) void start(v);
     },
-    [active, start],
+    [active, loading, sel, start],
   );
 
   const toggle = useCallback(() => {
+    if (loading) return;
     if (active !== null) stop();
     else void start(sel);
-  }, [active, sel, start, stop]);
+  }, [active, loading, sel, start, stop]);
 
   return {
     analyser,
     active,
+    inputError,
+    loading,
     playing: active !== null,
     shown: active ?? sel,
     start,
@@ -257,28 +303,24 @@ export function App() {
     diffParams(DEFAULT_PARAMS, initial),
   );
   const [musicPatch, setMusicPatch] = useState<DeepPartial<ChladniParams>>(DEMOS.music.params);
-  const voiceSrc = usePlateSource("speech");
-  const musicSrc = usePlateSource("sample");
-  const [demoMode, setDemoMode] = useState<DemoMode>("voice");
+  const inputSrc = usePlateSource<StageInput>("speech");
   const [frozen, setFrozen] = useState(false);
-  const plateSize = 320;
+  const [shaking, setShaking] = useState(false);
+  const [shapePulse, setShapePulse] = useState(false);
+  const plateSize = 360;
   const plateRadius = 6;
   const [copied, setCopied] = useState<string | null>(null);
   const stagePlateRef = useRef<ChladniPlateHandle | null>(null);
 
-  const activeSrc = demoMode === "voice" ? voiceSrc : musicSrc;
-  const activePatch = demoMode === "voice" ? patch : musicPatch;
-
-  const selectDemoMode = (mode: DemoMode) => {
-    if (mode === demoMode) return;
-    const from = demoMode === "voice" ? voiceSrc : musicSrc;
-    const to = mode === "voice" ? voiceSrc : musicSrc;
-    const keepPlaying = from.playing;
-    from.stop();
-    setDemoMode(mode);
-    if (keepPlaying) void to.start(to.shown);
-  };
-
+  const activePatch = inputSrc.shown === "sample" ? musicPatch : patch;
+  const inputNoun = inputSrc.shown === "sample" ? "drums" : inputSrc.shown.toLowerCase();
+  const playLabel = inputSrc.loading
+    ? "… Starting"
+    : inputSrc.playing
+      ? "■ Stop"
+      : inputSrc.shown === "microphone"
+        ? "▶ Use microphone"
+        : `▶ Play ${inputNoun}`;
   const applyPatch = useCallback((p: DeepPartial<ChladniParams>) => {
     setPatch((prev) => {
       const next = { ...prev };
@@ -298,6 +340,16 @@ export function App() {
       setMusicPatch((prev) => ({ ...prev, plate: { ...prev.plate, shape } }));
     }
   }, []);
+
+  const selectShape = useCallback(
+    (shape: (typeof SHAPE_OPTIONS)[number]["value"]) => {
+      if (shape === params.plate.shape) return;
+      applyPatch({ plate: { shape } });
+      setShapePulse(true);
+      window.setTimeout(() => setShapePulse(false), 460);
+    },
+    [applyPatch, params.plate.shape],
+  );
 
   // keep the plate in tune with the page theme (Tune panel still overrides)
   useEffect(() => {
@@ -332,8 +384,8 @@ export function App() {
   // ?source=sim boots straight into a source (for screenshots)
   useEffect(() => {
     const s = new URLSearchParams(location.search).get("source");
-    if (s === "sim") void voiceSrc.start("speech");
-  }, [voiceSrc.start]);
+    if (s === "sim") void inputSrc.start("speech");
+  }, [inputSrc.start]);
 
   // hash links can arrive from another route; the target only exists
   // after the home page mounts, so the browser's first scroll attempt misses it
@@ -379,6 +431,12 @@ export function App() {
     "--plate-radius": params.plate.shape === "circle" ? "9999px" : `${plateRadius}px`,
   } as CSSProperties;
 
+  const shakeSand = useCallback(() => {
+    stagePlateRef.current?.resetSand();
+    setShaking(true);
+    window.setTimeout(() => setShaking(false), 480);
+  }, []);
+
   const copyText = useCallback(async (text: string, key: string) => {
     if (!(await copyToClipboard(text))) return;
     setCopied(key);
@@ -417,10 +475,8 @@ export function App() {
           <div className="hero-copy">
             <h1>A living sand figure for AI voice interfaces.</h1>
             <p className="tagline">
-              Chladni Orb turns sound into the patterns sand makes on a vibrating plate. Give{" "}
-              <b>&lt;ChladniPlate /&gt;</b> a microphone, a call, or a text-to-speech stream and it
-              becomes a calm visual presence for a voice agent. Designed so a coding agent can
-              install it correctly on the first pass.
+              Give your voice agent a visual presence. Connect a microphone, call, or text-to-speech
+              stream and watch sound become sand. Your coding agent can install it for you.
             </p>
             <div className="hero-actions">
               <Button variant="primary" onClick={() => void copyText(AGENT_SETUP_PROMPT, "prompt")}>
@@ -448,16 +504,11 @@ export function App() {
         </section>
 
         <div className="stage-intro">
-          <p className="eyebrow">Live demo</p>
           <h2>Sound in, sand figures out.</h2>
-          <p>
-            Press play. A recorded voice or a drum loop drives the plate in the browser; no
-            microphone permission is needed. The sand jumps away from vibrating areas and gathers on
-            the still lines, forming a figure from the sound.
-          </p>
+          <p>Tap the plate. Speech or drums shape the sand in real time — no microphone needed.</p>
         </div>
         <section
-          className="stage-card"
+          className={`stage-card${shaking ? " is-shaking" : ""}${shapePulse ? " is-shape-changing" : ""}`}
           style={
             {
               "--plate-size": `${plateSize}px`,
@@ -469,49 +520,78 @@ export function App() {
             <div className="plate-pane">
               <div className="pane-row stage-selectors">
                 <SegmentedControl
-                  ariaLabel="Demo sound type"
-                  options={DEMO_MODE_OPTIONS}
-                  value={demoMode}
-                  onChange={selectDemoMode}
+                  ariaLabel="Sound input"
+                  options={STAGE_INPUT_OPTIONS}
+                  value={inputSrc.shown}
+                  onChange={inputSrc.select}
                 />
                 <SegmentedControl
                   ariaLabel="Plate shape"
                   options={SHAPE_OPTIONS}
                   value={params.plate.shape}
-                  onChange={(shape) => applyPatch({ plate: { shape } })}
+                  onChange={selectShape}
                 />
               </div>
-              <div className="stage">
-                <ChladniPlate
-                  params={activePatch}
-                  analyser={activeSrc.analyser}
-                  frozen={frozen}
-                  onReady={(p) => {
-                    stagePlateRef.current = p;
-                  }}
-                />
-              </div>
-              <div className="pane-row">
-                <SegmentedControl
-                  ariaLabel={`${DEMOS[demoMode].label} input`}
-                  options={DEMOS[demoMode].sources}
-                  value={activeSrc.shown}
-                  onChange={activeSrc.select}
-                />
-                <Button
-                  variant={activeSrc.playing ? "primary" : "default"}
-                  onClick={activeSrc.toggle}
-                >
-                  {activeSrc.playing ? "■ Stop" : "▶ Play"}
-                </Button>
-              </div>
+              <button
+                type="button"
+                className="stage-orb-button"
+                onClick={inputSrc.toggle}
+                aria-label={inputSrc.playing ? "Stop sound" : `Play ${inputNoun}`}
+              >
+                <span className="stage">
+                  <ChladniPlate
+                    params={activePatch}
+                    analyser={inputSrc.analyser}
+                    frozen={frozen}
+                    onReady={(p) => {
+                      stagePlateRef.current = p;
+                    }}
+                  />
+                </span>
+              </button>
+              <span className="sr-only" aria-live="polite">
+                {inputSrc.inputError}
+              </span>
+              <Button
+                variant="primary"
+                className="stage-play"
+                onClick={inputSrc.toggle}
+                disabled={inputSrc.loading}
+              >
+                {playLabel}
+              </Button>
             </div>
           </div>
 
           <div className="stage-row">
-            <div className="segctl">
-              <span>Colours</span>
-              <span className="pickers">
+            <div className="segctl stage-colours">
+              <span>Palette</span>
+              <span className="swatches">
+                {COLOR_SWATCHES.map((swatch) => {
+                  const active =
+                    params.look.plateColor === swatch.plateColor &&
+                    params.look.color === swatch.color;
+                  return (
+                    <button
+                      key={swatch.name}
+                      type="button"
+                      className={`colour-swatch${active ? " active" : ""}`}
+                      title={`${swatch.name} palette`}
+                      aria-label={`${swatch.name} palette`}
+                      aria-pressed={active}
+                      onClick={() =>
+                        applyPatch({
+                          look: { plateColor: swatch.plateColor, color: swatch.color },
+                        })
+                      }
+                    >
+                      <span style={{ background: swatch.plateColor }} />
+                      <span style={{ background: swatch.color }} />
+                    </button>
+                  );
+                })}
+              </span>
+              <span className="pickers custom-pickers">
                 <label>
                   Plate
                   <input
@@ -531,9 +611,9 @@ export function App() {
               </span>
             </div>
             <span className="row-actions">
-              <Button onClick={() => stagePlateRef.current?.resetSand()}>Reset sand</Button>
+              <Button onClick={shakeSand}>Shake sand</Button>
               <Button variant={frozen ? "primary" : "default"} onClick={() => setFrozen((f) => !f)}>
-                {frozen ? "Unfreeze" : "Freeze"}
+                {frozen ? "Release figure" : "Hold figure"}
               </Button>
             </span>
           </div>
@@ -543,9 +623,7 @@ export function App() {
           One plate, four states
         </h2>
         <p className="sec-sub">
-          One prop, <code>state</code>, on the same plate. Keep the agent's sound connected and flip
-          the state as the call goes along. The quiet states ignore the sound; the same grains carry
-          over, so nothing resets between them. Shown here on the stage's shape and palette.
+          Switch between idle, connecting, listening, and talking with one <code>state</code> prop.
         </p>
         <div className="how" style={plateRadiusStyle}>
           {PLATE_STATES.map((s) => (
@@ -568,8 +646,7 @@ export function App() {
           Start from a scene
         </h2>
         <p className="sec-sub">
-          Click one to load it on the stage. Each is a plain <code>params</code> object you can also
-          import from <code>PRESETS</code>.
+          Click a scene to load it on the stage, or import it from <code>PRESETS</code>.
         </p>
         <div className="presets">
           {Object.entries(PRESETS).map(([key, p]) => (
@@ -594,10 +671,7 @@ export function App() {
         <h2 id="how" className="sec">
           How does it work?
         </h2>
-        <p className="sec-sub">
-          A Chladni plate is the oldest way to see sound: Ernst Chladni was drawing figures with a
-          violin bow and a handful of sand in the 1780s.
-        </p>
+        <p className="sec-sub">Sound shakes the plate; sand settles where the plate stays still.</p>
         <div className="howit">
           <IsoChladni />
           <div className="howit-copy">
@@ -625,10 +699,7 @@ export function App() {
         <h2 id="tune" className="sec">
           Key parameters
         </h2>
-        <p className="sec-sub">
-          The nine knobs worth touching first, covering the three jobs: how the plate hears, how it
-          moves, how it is drawn.
-        </p>
+        <p className="sec-sub">The main controls for listening, plate motion, and drawing.</p>
         <div className="param-index">
           <ul className="pi-grid">
             {PARAM_INDEX.map((it) => (

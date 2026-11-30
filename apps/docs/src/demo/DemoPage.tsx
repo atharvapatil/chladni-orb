@@ -27,13 +27,13 @@ type ModeId = "orb" | "realistic";
 // still until sound returns, and a figure lingers a little longer.
 const MODES: Record<ModeId, { label: string; hint: string; params: DeepPartial<ChladniParams> }> = {
   orb: {
-    label: "Orb",
-    hint: "Sand drifts and shivers on its own, relaxing over the plate in silence.",
+    label: "Ambient",
+    hint: "Drifts and shimmers, even in silence.",
     params: { listening: { idle: "relax", decay: 350 }, look: { tremor: true } },
   },
   realistic: {
-    label: "Realistic",
-    hint: "Sand holds its figure and lies still until the driver moves it again.",
+    label: "Physical",
+    hint: "Holds its figure until sound moves it.",
     params: { listening: { idle: "hold", decay: 600 }, look: { tremor: false } },
   },
 };
@@ -44,6 +44,28 @@ const MATERIALS: { value: MaterialId; label: string }[] = [
   { value: "brass", label: "Brass" },
   { value: "glass", label: "Glass" },
 ];
+
+function ChevronDown({ className }: { className: string }) {
+  return (
+    <svg
+      className={className}
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="M2.5 4.25 6 7.75l3.5-3.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export function DemoPage() {
   const [theme, toggleTheme] = useTheme();
@@ -58,7 +80,8 @@ export function DemoPage() {
   const [sizeCm, setSizeCm] = useState(30);
   const [material, setMaterial] = useState<MaterialId>("aluminium");
   const [mode, setMode] = useState<ModeId>("orb");
-  const [showAdvanced, setShowAdvanced] = useState(() => window.innerWidth > 760);
+  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 760);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [readout, setReadout] = useState<{ hz: number | null; energy: number }>({
     hz: null,
     energy: 0,
@@ -250,94 +273,127 @@ export function DemoPage() {
         <div className="demo-unsupported">WebGL 2 is not available in this browser.</div>
       )}
 
-      <div className="demo-panel">
-        <div className="demo-row">
-          <SegmentedControl
-            ariaLabel="Sand mode"
-            size="small"
-            options={(Object.keys(MODES) as ModeId[]).map((m) => ({
-              value: m,
-              label: MODES[m].label,
-            }))}
-            value={mode}
-            onChange={setMode}
-          />
-          <span className="demo-mode-hint">{MODES[mode].hint}</span>
-        </div>
-        <div className="demo-row">
-          <SegmentedControl
-            ariaLabel="Audio source"
-            size="small"
-            options={[
-              { value: "voice", label: "Pretend voice" },
-              { value: "speech", label: "Spoken voice" },
-              { value: "sample", label: "Drums" },
-              { value: "tone", label: "Pure tone" },
-              { value: "microphone", label: "Your mic" },
-            ]}
-            value={source}
-            onChange={selectSource}
-          />
-        </div>
-        <div className="demo-row demo-play-row">
-          <Button variant="primary" onClick={togglePlay}>
-            {playing ? "Stop" : "Play"}
-          </Button>
-          <span className="demo-mode-hint">
-            {source === "microphone"
-              ? "Your browser will ask for microphone permission."
-              : "No microphone permission needed."}
-          </span>
-        </div>
-        {source === "tone" && (
-          <div className="demo-row">
-            <Slider
-              ariaLabel="Tone frequency"
-              min={80}
-              max={2000}
-              step={1}
-              value={toneHz}
-              onChange={setToneHz}
-              width={180}
-            />
-            <span className="demo-readout">{toneHz} Hz</span>
-          </div>
-        )}
-        <div className="demo-row demo-advanced-toggle">
-          <Button onClick={() => setShowAdvanced((v) => !v)}>
-            {showAdvanced ? "Hide plate tuning" : "Tune the plate"}
-          </Button>
-          <Button onClick={() => handleRef.current?.resetSand()}>Fresh sand</Button>
-        </div>
-        {showAdvanced && (
-          <div className="demo-advanced">
+      <div className={`demo-panel${panelOpen ? "" : " is-collapsed"}`}>
+        <button
+          type="button"
+          className="demo-panel-toggle"
+          aria-expanded={panelOpen}
+          aria-controls={panelOpen ? "demo-controls" : undefined}
+          onClick={() => setPanelOpen((open) => !open)}
+        >
+          <span>Controls</span>
+          <ChevronDown className="demo-panel-chevron" />
+        </button>
+        {panelOpen && (
+          <div className="demo-panel-body" id="demo-controls">
             <div className="demo-row">
+              <span className="demo-label">Behavior</span>
               <SegmentedControl
-                ariaLabel="Plate shape"
+                ariaLabel="Sand mode"
                 size="small"
-                options={["circle", "square", "diamond"]}
-                value={shape}
-                onChange={setShape}
+                options={(Object.keys(MODES) as ModeId[]).map((m) => ({
+                  value: m,
+                  label: MODES[m].label,
+                }))}
+                value={mode}
+                onChange={setMode}
               />
-              <Slider
-                ariaLabel="Plate size"
-                min={15}
-                max={60}
-                step={1}
-                value={sizeCm}
-                onChange={setSizeCm}
-                width={120}
-              />
-              <span className="demo-readout">{sizeCm} cm</span>
+              <span className="demo-mode-hint">{MODES[mode].hint}</span>
             </div>
             <div className="demo-row">
-              <SegmentedControl
-                ariaLabel="Plate material"
-                size="small"
-                options={MATERIALS}
-                value={material}
-                onChange={setMaterial}
-              />
+              <span className="demo-label">Sound</span>
+              <div className="demo-select">
+                <select
+                  aria-label="Audio source"
+                  value={source}
+                  onChange={(e) => selectSource(e.target.value as SourceId)}
+                >
+                  <option value="voice">Voice demo</option>
+                  <option value="speech">Spoken voice</option>
+                  <option value="sample">Drum loop</option>
+                  <option value="tone">Pure tone</option>
+                  <option value="microphone">Microphone</option>
+                </select>
+              </div>
+            </div>
+            <div className="demo-row demo-row-inline demo-play-row">
+              <Button variant="primary" onClick={togglePlay}>
+                {playing ? "Stop" : "Play"}
+              </Button>
+              <Button onClick={() => handleRef.current?.resetSand()}>Fresh sand</Button>
+            </div>
+            {source === "microphone" && (
+              <span className="demo-mode-hint demo-permission">
+                Microphone permission required.
+              </span>
+            )}
+            {source === "tone" && (
+              <div className="demo-row">
+                <span className="demo-label">Tone</span>
+                <div className="demo-inline">
+                  <Slider
+                    ariaLabel="Tone frequency"
+                    min={80}
+                    max={2000}
+                    step={1}
+                    value={toneHz}
+                    onChange={setToneHz}
+                    width={210}
+                  />
+                  <span className="demo-readout">{toneHz} Hz</span>
+                </div>
+              </div>
+            )}
+            <div className={`demo-accordion${showAdvanced ? " is-open" : ""}`}>
+              <button
+                type="button"
+                className="demo-accordion-toggle"
+                aria-expanded={showAdvanced}
+                aria-controls={showAdvanced ? "demo-plate-tuning" : undefined}
+                onClick={() => setShowAdvanced((v) => !v)}
+              >
+                <span>Plate tuning</span>
+                <ChevronDown className="demo-accordion-chevron" />
+              </button>
+              {showAdvanced && (
+                <div className="demo-advanced" id="demo-plate-tuning">
+                  <div className="demo-row">
+                    <span className="demo-label">Shape</span>
+                    <SegmentedControl
+                      ariaLabel="Plate shape"
+                      size="small"
+                      options={["circle", "square", "diamond"]}
+                      value={shape}
+                      onChange={setShape}
+                    />
+                  </div>
+                  <div className="demo-row">
+                    <span className="demo-label">Size</span>
+                    <div className="demo-inline demo-slider-row">
+                      <Slider
+                        ariaLabel="Plate size"
+                        min={15}
+                        max={60}
+                        step={1}
+                        value={sizeCm}
+                        onChange={setSizeCm}
+                        width={210}
+                      />
+                      <span className="demo-readout">{sizeCm} cm</span>
+                    </div>
+                  </div>
+                  <div className="demo-row">
+                    <span className="demo-label">Material</span>
+                    <SegmentedControl
+                      ariaLabel="Plate material"
+                      size="small"
+                      options={MATERIALS}
+                      value={material}
+                      onChange={setMaterial}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

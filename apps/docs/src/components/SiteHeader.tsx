@@ -1,4 +1,4 @@
-import { BrandLockup } from "./Brand";
+import { BrandLockup, GitHubMark } from "./Brand";
 import { Button } from "./Button";
 
 export interface SiteHeaderProps {
@@ -33,7 +33,10 @@ export function SiteHeader({ theme, onToggleTheme, active }: SiteHeaderProps) {
         ))}
       </nav>
       <div className="nav-right">
-        <a href="https://github.com/atharvapatil/chladni-orb">GitHub</a>
+        <a className="ui-btn primary github-btn" href="https://github.com/atharvapatil/chladni-orb">
+          <GitHubMark />
+          <span>GitHub</span>
+        </a>
         <Button
           aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
           onClick={onToggleTheme}

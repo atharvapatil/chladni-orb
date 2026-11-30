@@ -9,7 +9,7 @@ import {
   type DeepPartial,
 } from "chladni-orb";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BrandLockup } from "../components/Brand";
+import { BrandLockup, GitHubMark } from "../components/Brand";
 import { Button } from "../components/Button";
 import { copyToClipboard } from "../clipboard";
 import { SegmentedControl } from "../components/SegmentedControl";
@@ -132,13 +132,23 @@ function ValueControl({
   onChange: (v: unknown) => void;
 }) {
   if (control.kind === "enum") {
+    const options = control.options.map((o) => ({ value: String(o.value), label: o.label }));
     return (
-      <SegmentedControl
-        ariaLabel="Value"
-        options={control.options.map((o) => ({ value: String(o.value), label: o.label }))}
-        value={String(value)}
-        onChange={(s) => onChange(control.options.find((o) => String(o.value) === s)!.value)}
-      />
+      <label className="ctl-select">
+        <select
+          aria-label="Value"
+          value={String(value)}
+          onChange={(e) =>
+            onChange(control.options.find((o) => String(o.value) === e.target.value)!.value)
+          }
+        >
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
     );
   }
   if (control.kind === "number") {
@@ -327,17 +337,6 @@ export function DocsPage({ hash }: { hash: string }) {
     entries: g.entries.filter((e) => !q || hit(e.name) || hit(e.id)),
   })).filter((g) => g.entries.length > 0);
 
-  const toc = guide
-    ? []
-    : [
-        ...(entry.control.kind !== "none" ? [{ id: "try-it", label: "Try it" }] : []),
-        { id: "accepts", label: "Accepts" },
-        { id: "default", label: "Default" },
-        ...(entry.tip ? [{ id: "note", label: "Note" }] : []),
-        ...(entry.example ? [{ id: "in-code", label: "In code" }] : []),
-      ];
-  const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ block: "start" });
-
   return (
     <div className="docs">
       <header className="docs-top">
@@ -363,9 +362,13 @@ export function DocsPage({ hash }: { hash: string }) {
           onKeyDown={(e) => e.key === "Escape" && setQuery("")}
         />
         <div className="nav-right">
-          <a href="#/docs/guide/quick-start">Quick start</a>
-          <a href="#/agents">Agents</a>
-          <a href="https://github.com/atharvapatil/chladni-orb">GitHub</a>
+          <a
+            className="ui-btn primary github-btn"
+            href="https://github.com/atharvapatil/chladni-orb"
+          >
+            <GitHubMark />
+            <span>GitHub</span>
+          </a>
           <Button
             aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
             onClick={toggleTheme}
@@ -481,16 +484,6 @@ export function DocsPage({ hash }: { hash: string }) {
         </main>
 
         <aside className="docs-orb">
-          {toc.length > 0 && (
-            <nav className="orb-toc">
-              <span className="orb-toc-title">On this page</span>
-              {toc.map((t) => (
-                <button key={t.id} onClick={() => scrollTo(t.id)}>
-                  {t.label}
-                </button>
-              ))}
-            </nav>
-          )}
           <div className="orb-state">
             <SegmentedControl
               ariaLabel="Agent state"

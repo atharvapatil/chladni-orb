@@ -25,7 +25,13 @@ export function SegmentedControl<T extends string>({
   ariaLabel,
 }: SegmentedControlProps<T>) {
   const root = useRef<HTMLSpanElement>(null);
-  const [pill, setPill] = useState<{ x: number; w: number; settled: boolean } | null>(null);
+  const [pill, setPill] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    settled: boolean;
+  } | null>(null);
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -35,7 +41,13 @@ export function SegmentedControl<T extends string>({
       if (!active) return;
       const r = el.getBoundingClientRect();
       const a = active.getBoundingClientRect();
-      setPill((p) => ({ x: a.left - r.left, w: a.width, settled: p !== null }));
+      setPill((p) => ({
+        x: a.left - r.left,
+        y: a.top - r.top,
+        w: a.width,
+        h: a.height,
+        settled: p !== null,
+      }));
     };
     place();
     const ro = new ResizeObserver(place);
@@ -53,7 +65,14 @@ export function SegmentedControl<T extends string>({
       {pill && (
         <span
           className={`ui-seg-pill${pill.settled ? " is-live" : ""}`}
-          style={{ "--x": `${pill.x}px`, "--w": `${pill.w}px` } as CSSProperties}
+          style={
+            {
+              "--x": `${pill.x}px`,
+              "--y": `${pill.y}px`,
+              "--w": `${pill.w}px`,
+              "--h": `${pill.h}px`,
+            } as CSSProperties
+          }
           aria-hidden="true"
         />
       )}

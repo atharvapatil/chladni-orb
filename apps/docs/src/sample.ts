@@ -15,7 +15,7 @@ function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   return b;
 }
 
-export async function renderSampleBuffer(): Promise<AudioBuffer> {
+async function renderSampleBufferUncached(): Promise<AudioBuffer> {
   const ctx = new OfflineAudioContext(2, Math.ceil(DUR * SR), SR);
   const master = ctx.createGain();
   master.gain.value = 0.85;
@@ -97,4 +97,11 @@ export async function renderSampleBuffer(): Promise<AudioBuffer> {
   }
 
   return ctx.startRendering();
+}
+
+let cached: Promise<AudioBuffer> | null = null;
+
+export function renderSampleBuffer(): Promise<AudioBuffer> {
+  cached ??= renderSampleBufferUncached();
+  return cached;
 }
